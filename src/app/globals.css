@@ -1,26 +1,275 @@
 @import "tailwindcss";
 
+/* Mobile card-battle game look: chunky beveled buttons, outlined display text, sky-blue + gold. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #1a4fa0;
+  --bg-2: #0f3577;
+  --surface: #fdf6e3;
+  --surface-2: #f1e4c3;
+  --ink: #1b1530;
+  --ink-soft: #5b4d39;
+  --on-bg: #ffffff;
+  --on-bg-soft: #cfe2ff;
+  --accent: #2fa8ff;
+  --accent-ink: #062a52;
+  --pink: #ff7eb6;
+  --yellow: #ffc93c;
+  --gold-dark: #b7790f;
+  --danger: #e2363c;
+  --ok: #3ccf4e;
+  --ring: #ffe27a;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-bg-2: var(--bg-2);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-on-bg: var(--on-bg);
+  --color-on-bg-soft: var(--on-bg-soft);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-pink: var(--pink);
+  --color-yellow: var(--yellow);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--bg-2);
+}
+
+/* Never scroll sideways: decorative overflow (confetti, glows, tilted cards) is clipped.
+   `clip` (unlike `hidden`) doesn't create a scroll container, so sticky/fixed elements keep working. */
+html {
+  overflow-x: clip;
+}
+/* body also clips vertically: falling confetti/glows must not stretch the page below its real content */
+body {
+  overflow: clip;
+  max-width: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  /* long unbroken words (URLs, "kkkkkkk…") wrap instead of pushing the layout wider */
+  overflow-wrap: anywhere;
+  background:
+    radial-gradient(900px 500px at 50% -120px, #5fb4ff 0%, transparent 65%),
+    linear-gradient(180deg, #2d6fd0 0%, var(--bg) 35%, var(--bg-2) 100%);
+  background-attachment: fixed;
+  color: var(--on-bg);
+  font-size: 18px;
+  -webkit-tap-highlight-color: transparent;
+  /* own stacking context so the stripes layer (z-index -1) paints above this background, below the content */
+  position: relative;
+  z-index: 0;
+}
+
+/* Diagonal stripes drifting left → right. The layer is wider than the screen and slides exactly one stripe
+   period (36px along 135° = 36·√2 ≈ 50.912px horizontally), so the loop is seamless. Transform-only: GPU-cheap. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 -64px 0 -64px;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0 18px, transparent 18px 36px);
+  animation: stripes-drift 2.4s linear infinite;
+  will-change: transform;
+}
+
+@keyframes badge-pop {
+  0% {
+    transform: scale(0.3);
+  }
+  70% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes stripes-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(50.912px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
+  }
+}
+
+/* Tailwind v4 dropped the pointer cursor on buttons; give every clickable control one back. */
+@layer base {
+  button,
+  [role="button"],
+  select,
+  summary,
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="file"],
+  input[type="submit"],
+  input[type="button"],
+  label:has(input[type="checkbox"]),
+  label:has(input[type="radio"]),
+  label:has(input[type="file"]) {
+    cursor: pointer;
+  }
+  ::file-selector-button {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+}
+
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Outlined "game" display text. In a layer so color utilities (text-yellow…) can still override it. */
+@layer components {
+  .game-text {
+    font-family: var(--font-display);
+    color: #fff;
+    -webkit-text-stroke: 2.5px #1b1530;
+    paint-order: stroke fill;
+    text-shadow:
+      0 3px 0 #1b1530,
+      0 4px 10px rgba(10, 20, 60, 0.55);
+    letter-spacing: 0.02em;
+  }
+
+  /* On the light parchment panels white text washes out: use plain dark ink instead. */
+  .panel .game-text {
+    color: var(--ink);
+    -webkit-text-stroke: 0;
+    text-shadow: none;
+  }
+}
+
+@utility btn {
+  @apply relative inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border-[3px] border-[#1b1530] px-5 font-display text-lg tracking-wide transition active:translate-y-[3px] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0;
+  -webkit-text-stroke: 2.5px #1b1530;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #1b1530;
+  color: #fff;
+}
+
+@layer components {
+  /* Sky-blue / green buttons use dark ink (white washes out); yellow keeps white with a heavy black outline. */
+  .btn-primary {
+    @apply btn shadow-[inset_0_-5px_0_rgba(0,0,0,0.22),inset_0_3px_0_rgba(255,255,255,0.55),0_4px_0_#1b1530] active:shadow-[inset_0_-2px_0_rgba(0,0,0,0.22),inset_0_3px_0_rgba(255,255,255,0.55),0_1px_0_#1b1530];
+    background: linear-gradient(180deg, #ffe066 0%, #ffc93c 50%, #f5a417 100%);
+    /* white text with a thick black outline + drop so it pops on the yellow */
+    color: #fff;
+    -webkit-text-stroke: 4px #000;
+    paint-order: stroke fill;
+    text-shadow: 0 3px 0 #000;
+  }
+  .btn-accent {
+    @apply btn shadow-[inset_0_-5px_0_rgba(0,0,0,0.22),inset_0_3px_0_rgba(255,255,255,0.5),0_4px_0_#1b1530] active:shadow-[inset_0_-2px_0_rgba(0,0,0,0.22),0_1px_0_#1b1530];
+    background: linear-gradient(180deg, #7cd0ff 0%, #2fa8ff 55%, #1a7fe0 100%);
+    color: #1b1530;
+    -webkit-text-stroke: 0;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+  .btn-green {
+    @apply btn shadow-[inset_0_-5px_0_rgba(0,0,0,0.22),inset_0_3px_0_rgba(255,255,255,0.5),0_4px_0_#1b1530] active:shadow-[inset_0_-2px_0_rgba(0,0,0,0.22),0_1px_0_#1b1530];
+    background: linear-gradient(180deg, #8af06b 0%, #3ccf4e 55%, #1f9e34 100%);
+    color: #1b1530;
+    -webkit-text-stroke: 0;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+  .btn-ghost {
+    @apply btn shadow-[inset_0_-4px_0_rgba(0,0,0,0.25),0_3px_0_#1b1530] active:shadow-[0_1px_0_#1b1530];
+    background: linear-gradient(180deg, #5d7fb8 0%, #3a5a95 100%);
+  }
+  .btn-danger {
+    @apply btn shadow-[inset_0_-5px_0_rgba(0,0,0,0.25),inset_0_3px_0_rgba(255,255,255,0.4),0_4px_0_#1b1530] active:shadow-[0_1px_0_#1b1530];
+    background: linear-gradient(180deg, #ff7a6b 0%, #e2363c 60%, #b51f2a 100%);
+  }
+  .btn-neutral {
+    @apply btn shadow-[inset_0_-4px_0_rgba(0,0,0,0.2),0_3px_0_#1b1530] active:shadow-[0_1px_0_#1b1530];
+    background: linear-gradient(180deg, #e9eef5 0%, #b9c4d4 100%);
+    color: #1b1530;
+    -webkit-text-stroke: 0;
+    text-shadow: none;
+  }
+  /* Parchment panel with a gold-ish frame */
+  .panel {
+    @apply rounded-3xl border-[3px] border-[#1b1530] p-5 text-ink;
+    background: linear-gradient(180deg, #fffaf0 0%, var(--surface) 60%, #f3e6c6 100%);
+    box-shadow:
+      inset 0 0 0 3px #e7b84a,
+      inset 0 -6px 0 rgba(120, 80, 20, 0.12),
+      0 6px 0 #1b1530,
+      0 14px 28px rgba(0, 0, 0, 0.3);
+  }
+  .field {
+    @apply flex flex-col gap-1.5;
+  }
+  .label {
+    @apply text-sm font-extrabold uppercase tracking-wider text-ink-soft;
+  }
+  .input {
+    @apply min-h-12 w-full rounded-xl border-[3px] border-[#1b1530]/70 bg-white px-4 text-lg text-ink outline-none shadow-[inset_0_3px_0_rgba(0,0,0,0.08)] focus:border-accent;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border-2 border-[#1b1530] px-3 py-0.5 text-sm font-extrabold shadow-[0_2px_0_#1b1530];
+  }
+  /* Banner ribbon for section titles */
+  .ribbon {
+    @apply relative mx-auto -mt-9 mb-1 w-fit rounded-xl border-[3px] border-[#1b1530] px-5 py-1 text-center text-xl;
+    background: linear-gradient(180deg, #7cd0ff, #1a7fe0);
+    box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.45), 0 3px 0 #1b1530;
+  }
+}
+
+/* 3D card helpers */
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Themed horizontal scrollbar: thin golden pill on a soft translucent track (e.g. the "ver como" switcher). */
+.scroll-game {
+  scrollbar-width: thin;
+  scrollbar-color: var(--yellow) rgba(255, 255, 255, 0.12);
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px;
+}
+.scroll-game > * {
+  scroll-snap-align: start;
+}
+.scroll-game::-webkit-scrollbar {
+  height: 8px;
+}
+.scroll-game::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+.scroll-game::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ffe066, #f5a417);
+  border: 2px solid #1b1530;
+  border-radius: 999px;
+}
+.scroll-game::-webkit-scrollbar-button {
+  display: none;
 }

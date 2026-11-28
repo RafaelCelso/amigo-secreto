@@ -1,0 +1,43 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { SignOutButton } from "./SignOutButton";
+
+export function AppShell({
+  children,
+  back,
+  title,
+  userName,
+  hideHeader = false,
+}: {
+  children: ReactNode;
+  back?: string;
+  title?: string;
+  userName?: string;
+  hideHeader?: boolean;
+}) {
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+12px)]">
+      {!hideHeader && (
+        <header className="mb-4 flex min-h-12 items-center gap-2">
+          {back && (
+            <Link
+              href={back}
+              className="btn-ghost !min-h-11 !px-3"
+              aria-label="Voltar"
+            >
+              ←
+            </Link>
+          )}
+          {title && (
+            <h1 className="min-w-0 flex-1 truncate game-text text-2xl">
+              {title}
+            </h1>
+          )}
+          {!title && <span className="flex-1" />}
+          {userName !== undefined && <SignOutButton />}
+        </header>
+      )}
+      <main className="flex flex-1 flex-col gap-5">{children}</main>
+    </div>
+  );
+}

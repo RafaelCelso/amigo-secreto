@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Amigo Secreto
 
-## Getting Started
+PWA mobile-first para sorteios de amigo secreto em família, com visual de jogo de cartas: ao revelar quem você tirou, aparece uma carta 3D com os "atributos" da pessoa (presente desejado, roupa, calçado, faixa de preço, curiosidade).
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router, Server Actions) · Tailwind CSS 4 · Framer Motion · Drizzle ORM + `pg` · Neon Postgres · Neon Auth (e-mail/senha).
+
+## Rodando localmente
 
 ```bash
+npm install
+neon deploy          # provisiona Postgres + Auth e grava .env.local
+npm run db:migrate   # aplica as migrations (conexão direta)
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Além das variáveis que o `neon deploy` grava, o app precisa de duas que você gera (veja `.env.example`):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `NEON_AUTH_COOKIE_SECRET` — segredo dos cookies de sessão (32+ caracteres).
+- `ASSIGNMENT_SECRET` — chave AES-256 (32 bytes em base64) que criptografa os pares do sorteio. **Não troque depois de sortear**, senão os sorteios existentes ficam ilegíveis.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Script | O que faz |
+| --- | --- |
+| `npm run dev` / `build` / `start` | Next.js |
+| `npm test` | Testes do algoritmo de sorteio (Vitest) |
+| `npm run db:generate` | Gera migration a partir de `src/db/schema.ts` |
+| `npm run db:migrate` | Aplica migrations |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Como funciona
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Sorteio** (`src/lib/draw.ts`): grafo bipartido com bloqueios; checa viabilidade por emparelhamento perfeito (Kuhn) e sorteia atribuindo primeiro quem tem menos opções, só confirmando escolhas que mantêm o resto possível (sem becos sem saída). Mensagens claras quando as regras tornam o sorteio impossível.
+- **Sigilo**: cada par é gravado criptografado (AES-256-GCM, com o evento + quem tirou como AAD). Nenhuma tela ou API mostra os pares ao organizador; só quem tirou (ou o responsável por um dependente) recebe a carta, e só depois da revelação.
+- **Dependentes**: participantes sem celular têm um responsável que vê e edita a carta por eles.
+- **Recados anônimos**: um fio por par; quem envia é resolvido só no servidor.
+- **Avatares**: redimensionados no navegador e guardados no Postgres (o Object Storage do Neon não está disponível na região deste projeto).
 
-## Deploy on Vercel
+## Deploy na Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Configure no projeto da Vercel as variáveis de `.env.local` (`DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, `ASSIGNMENT_SECRET`) e adicione o domínio `*.vercel.app` como domínio confiável no Neon Auth:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+neon neon-auth domain add https://SEU-APP.vercel.app
+```
+
+Para produção, o Neon recomenda SMTP próprio para e-mails de autenticação.

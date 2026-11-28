@@ -1,69 +1,114 @@
-import Image from "next/image";
+import Link from "next/link";
+import { AppShell } from "@/components/AppShell";
+import { GameCard } from "@/components/GameCard";
+import { HeroCard } from "@/components/HeroCard";
+import { JoinCodeForm } from "@/components/JoinCodeForm";
+import { StatusChip } from "@/components/StatusChip";
+import { getUser } from "@/lib/auth/server";
+import { eventStatus, listEventsForUser, splitActive } from "@/lib/events";
+import { formatDate } from "@/lib/format";
 
-export default function Home() {
+export default async function Home() {
+  const user = await getUser();
+  if (!user) return <Landing />;
+
+  const list = await listEventsForUser(user.id);
+  const { active, past } = splitActive(list);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <AppShell userName={user.name}>
+      <section>
+        <p className="text-on-bg-soft">Olá,</p>
+        <h1 className="game-text text-4xl leading-tight">{user.name || "família"}! 👋</h1>
+      </section>
+
+      <div className="grid grid-cols-1 gap-3">
+        <Link href="/eventos/novo" className="btn-primary w-full !min-h-14 !text-xl">
+          ＋ Criar sorteio
+        </Link>
+        <JoinCodeForm />
+      </div>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="game-text text-2xl">Sorteios ativos</h2>
+        {active.length === 0 && (
+          <p className="rounded-2xl border-2 border-dashed border-white/25 p-5 text-center text-on-bg-soft">
+            Nenhum sorteio ainda. Crie um ou entre com o código que a família te mandou.
           </p>
+        )}
+        {active.map((e) => (
+          <EventRow key={e.id} e={e} owner={e.ownerUserId === user.id} />
+        ))}
+      </section>
+
+      {past.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="game-text text-2xl text-on-bg-soft">Anteriores</h2>
+          {past.map((e) => (
+            <EventRow key={e.id} e={e} owner={e.ownerUserId === user.id} />
+          ))}
+        </section>
+      )}
+    </AppShell>
+  );
+}
+
+function EventRow({
+  e,
+  owner,
+}: {
+  e: Awaited<ReturnType<typeof listEventsForUser>>[number];
+  owner: boolean;
+}) {
+  return (
+    <Link href={`/eventos/${e.id}`} className="panel flex items-center gap-4 !p-4 transition active:scale-[0.98]">
+      <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-2xl bg-surface-2 text-3xl">
+        🎄
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate game-text text-xl">{e.name}</span>
+        <span className="block text-sm text-ink-soft">
+          {e.exchangeDate ? `Troca em ${formatDate(e.exchangeDate)}` : "Sem data de troca"}
+          {owner && " · Você organiza"}
+        </span>
+      </span>
+      <StatusChip status={eventStatus(e)} />
+    </Link>
+  );
+}
+
+function Landing() {
+  return (
+    <AppShell hideHeader>
+      <section className="my-auto flex flex-col items-center gap-6 py-4 text-center">
+        <HeroCard className="w-60">
+          <GameCard
+            card={{
+              id: "demo-card",
+              displayName: "Vovó Lurdes",
+              nickname: "Secreto",
+              avatar: "/secret-avatar.svg",
+              cardTitle: "Rainha do bolo",
+              clothingSize: "M",
+              shoeSize: "36",
+              wish: "Livro de receitas",
+              priceRange: "Até R$ 100",
+              funFact: "Faz o melhor pudim",
+            }}
+          />
+        </HeroCard>
+        <h1 className="game-text text-4xl leading-tight">
+          Amigo secreto da <span className="text-yellow">família</span>
+        </h1>
+        <div className="flex w-full flex-col gap-3">
+          <Link href="/auth/sign-up" className="btn-primary w-full !min-h-14 !text-xl">
+            Criar conta
+          </Link>
+          <Link href="/auth/sign-in" className="btn-ghost w-full">
+            Já tenho conta
+          </Link>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      </section>
+    </AppShell>
   );
 }

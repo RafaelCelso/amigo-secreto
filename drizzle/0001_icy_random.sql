@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "participants_event_user_uq" ON "participants" USING btree ("event_id","user_id") WHERE "participants"."user_id" is not null;

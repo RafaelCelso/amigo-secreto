@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
+// The whole app is per-user and dynamic (session + database), so we keep the
+// classic dynamic rendering model instead of Cache Components.
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {
@@ -11,6 +10,9 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  experimental: {
+    serverActions: { bodySizeLimit: "1mb" },
   },
 };
 

@@ -39,3 +39,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+.neon
+
+!.env.example
+
+# local tooling (editor / Claude preview config)
+/.claude/
+.vscode/
+.idea/
+
+# logs
+*.log
