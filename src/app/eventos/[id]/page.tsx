@@ -1,8 +1,9 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { EventView, type FriendPhase } from "@/components/EventView";
+import { ParticipantList } from "@/components/ParticipantList";
 import { StatusChip } from "@/components/StatusChip";
 import { db } from "@/db";
 import { participants } from "@/db/schema";
@@ -61,6 +62,18 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
   const unread: Unread =
     current && revealed ? await unreadCounts(event.id, current) : { toReceiver: 0, fromGiver: 0 };
 
+  const everyone = await db
+    .select({
+      id: participants.id,
+      displayName: participants.displayName,
+      nickname: participants.nickname,
+      avatar: participants.avatar,
+      userId: participants.userId,
+    })
+    .from(participants)
+    .where(eq(participants.eventId, event.id))
+    .orderBy(asc(participants.createdAt));
+
   const status = eventStatus(event);
   return (
     <AppShell back="/" title={event.name} userName={user.name}>
@@ -91,6 +104,17 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
           ))}
         </nav>
       )}
+
+      <ParticipantList
+        people={everyone.map((x) => ({
+          id: x.id,
+          displayName: x.displayName,
+          nickname: x.nickname,
+          avatar: x.avatar,
+          isMe: x.userId === user.id,
+          isDependent: !x.userId,
+        }))}
+      />
 
       {!current ? (
         <div className="panel text-center">
