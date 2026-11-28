@@ -53,8 +53,34 @@ function Row({ icon, label, value, highlight }: { icon: string; label: string; v
   );
 }
 
-/** The trading-card face that shows a participant and their "attributes". */
-export function GameCard({ card, className = "" }: { card: CardInfo; className?: string }) {
+function Avatar({ card }: { card: CardInfo }) {
+  return card.avatar ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={card.avatar}
+      alt=""
+      className="h-full max-h-full w-auto max-w-[70%] rotate-[-3deg] rounded-[22px] border-4 border-white object-cover shadow-lg"
+    />
+  ) : (
+    <span className="grid aspect-square h-[90%] place-items-center rounded-full border-4 border-white bg-[#1b1530] game-text text-[14cqw] text-white shadow-lg">
+      {initials(card.displayName)}
+    </span>
+  );
+}
+
+/**
+ * The trading-card face that shows a participant and their "attributes".
+ * With `onAvatarClick` (card editor), the photo becomes a button to pick a new one.
+ */
+export function GameCard({
+  card,
+  className = "",
+  onAvatarClick,
+}: {
+  card: CardInfo;
+  className?: string;
+  onAvatarClick?: () => void;
+}) {
   const p = paletteFor(card.id);
   const shortName = (card.nickname || card.displayName.split(" ")[0] || "?").toUpperCase();
   const artStyle: CSSProperties = {
@@ -66,29 +92,35 @@ export function GameCard({ card, className = "" }: { card: CardInfo; className?:
 
   return (
     <div
-      className={`@container relative aspect-[5/7] w-full select-none rounded-[26px] border-[3px] border-[#1b1530] p-[8px] shadow-[0_6px_0_#1b1530,0_18px_40px_rgba(0,0,0,0.45)] ${className}`}
+      className={`@container relative aspect-[5/7.6] w-full select-none rounded-[26px] border-[3px] border-[#1b1530] p-[8px] shadow-[0_6px_0_#1b1530,0_18px_40px_rgba(0,0,0,0.45)] ${className}`}
       style={{ background: p.frame }}
     >
       <div className="flex h-full flex-col overflow-hidden rounded-[19px]" style={{ background: p.inner }}>
-        <div className="relative h-[47%] shrink-0 overflow-hidden" style={artStyle}>
+        <div className="relative h-[52%] shrink-0 overflow-hidden" style={artStyle}>
           <span className="absolute left-[3cqw] top-[3cqw] z-10 max-w-[80%] truncate rounded-lg border-2 border-[#1b1530] bg-white/95 px-[2.4cqw] py-[0.4cqw] text-[3.8cqw] font-black text-[#1b1530]">
             {card.cardTitle || "Amigo Secreto"}
           </span>
           {/* sparkles */}
           <span aria-hidden className="absolute left-[12%] top-[48%] text-2xl text-white drop-shadow">✦</span>
           <span aria-hidden className="absolute left-[20%] top-[65%] text-lg text-white/90">✦</span>
-          <div className="absolute inset-x-0 bottom-[4cqw] top-[11cqw] grid place-items-center">
-            {card.avatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={card.avatar}
-                alt=""
-                className="h-full w-auto max-w-[70%] rotate-[-3deg] rounded-[22px] border-4 border-white object-cover shadow-lg"
-              />
+          <div className="absolute inset-x-0 bottom-[9.5cqw] top-[11cqw] flex items-center justify-center">
+            {onAvatarClick ? (
+              <button
+                type="button"
+                onClick={onAvatarClick}
+                aria-label={card.avatar ? "Trocar foto de perfil" : "Adicionar foto de perfil"}
+                className="group absolute inset-0 flex items-center justify-center rounded-[22px] outline-offset-4 focus-visible:outline-4 focus-visible:outline-white"
+              >
+                <Avatar card={card} />
+                <span
+                  aria-hidden
+                  className="absolute right-[13cqw] top-0 flex items-center gap-[1cqw] rounded-full border-2 border-[#1b1530] bg-white px-[2.2cqw] py-[0.6cqw] text-[3.4cqw] font-black text-[#1b1530] shadow-[0_2px_0_#1b1530] transition-transform group-hover:scale-110 group-active:scale-95"
+                >
+                  📷 {card.avatar ? "Trocar" : "Foto"}
+                </span>
+              </button>
             ) : (
-              <span className="grid aspect-square h-[90%] place-items-center rounded-full border-4 border-white bg-[#1b1530] game-text text-[14cqw] text-white shadow-lg">
-                {initials(card.displayName)}
-              </span>
+              <Avatar card={card} />
             )}
           </div>
         </div>
@@ -117,7 +149,7 @@ export function GameCard({ card, className = "" }: { card: CardInfo; className?:
 
 export function CardBack({ label = "Toque para revelar" }: { label?: string }) {
   return (
-    <div className="relative aspect-[5/7] w-full select-none rounded-[26px] border-[3px] border-[#1b1530] bg-[linear-gradient(160deg,#ffe066,#f5a417_55%,#b7790f)] p-[8px] shadow-[0_6px_0_#1b1530,0_18px_40px_rgba(0,0,0,0.45)]">
+    <div className="relative aspect-[5/7.6] w-full select-none rounded-[26px] border-[3px] border-[#1b1530] bg-[linear-gradient(160deg,#ffe066,#f5a417_55%,#b7790f)] p-[8px] shadow-[0_6px_0_#1b1530,0_18px_40px_rgba(0,0,0,0.45)]">
       <div
         className="flex h-full flex-col items-center justify-center gap-4 rounded-[18px] border-[3px] border-[#1b1530]"
         style={{

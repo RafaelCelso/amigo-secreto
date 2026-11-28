@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
@@ -10,7 +10,9 @@ import { copyCard, lastCardOf } from "@/lib/cards";
 import { decryptId, encryptId, newInviteCode } from "@/lib/crypto";
 import { checkFeasibility, describeFeasibility, draw, DrawError, pickReceiver, type Pair } from "@/lib/draw";
 import { drawRules } from "@/lib/drawRules";
-import { deleteImage, uploadDataUrl } from "@/lib/storage";
+import { productImageDataUrl } from "@/lib/linkImage";
+import { deleteImage, isStoredImage, uploadDataUrl } from "@/lib/storage";
+import { MAX_WISH_ITEMS, safeLink, toWishItems, type WishItem } from "@/lib/wish";
 import {
   assignmentContext,
   controls,
@@ -214,11 +216,21 @@ export async function setGuardian(eventId: string, participantId: string, guardi
 const MAX_AVATAR_CHARS = 220_000;
 
 /** Removes a replaced photo from storage unless another card still uses it (cards copy the last photo). */
+const IMAGE_DATA_URL = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+const MAX_WISH_IMAGE_CHARS = 450_000;
+
+/** Deletes a stored image unless some card (copied cards share paths) still uses it as avatar or gift idea. */
 async function deleteIfUnused(stored: string) {
   const [stillUsed] = await db
     .select({ id: participants.id })
     .from(participants)
-    .where(eq(participants.avatar, stored))
+    .where(
+      or(
+        eq(participants.avatar, stored),
+        eq(participants.wishImage, stored),
+        sql`${participants.wishItems} @> ${JSON.stringify([{ image: stored }])}::jsonb`,
+      ),
+    )
     .limit(1);
   if (!stillUsed) await deleteImage(stored).catch(() => {}); // best effort: an orphan file is harmless
 }
@@ -232,10 +244,12 @@ export async function updateCard(
     clothingSize?: string;
     shoeSize?: string;
     wish?: string;
+    wishImage?: string | null;
+    wishLink?: string | null;
     priceRange?: string;
     funFact?: string;
     notes?: string;
-    wishItems?: string[];
+    wishItems?: WishItem[];
     avatar?: string | null;
   },
 ): Promise<ActionResult> {
@@ -248,10 +262,21 @@ export async function updateCard(
     let avatar = p.avatar;
     if (input.avatar !== undefined) {
       if (input.avatar === null) avatar = null;
-      else if (/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(input.avatar) && input.avatar.length <= MAX_AVATAR_CHARS)
+      else if (IMAGE_DATA_URL.test(input.avatar) && input.avatar.length <= MAX_AVATAR_CHARS)
         avatar = await uploadDataUrl(input.avatar); // stored in R2; the row keeps just its app path
       else return fail("Imagem inválida ou muito grande");
     }
+    // images were already uploaded by uploadWishImage; only our own R2 paths are kept
+    const ownWishImage = (v: unknown) => (typeof v === "string" && isStoredImage(v, "wishes") ? v : null);
+    const wishImage = input.wishImage === undefined ? p.wishImage : ownWishImage(input.wishImage);
+    const wishItems = (input.wishItems ?? [])
+      .map((w) => ({
+        text: clean(w?.text, 100) ?? "",
+        image: ownWishImage(w?.image),
+        link: safeLink(w?.link),
+      }))
+      .filter((w) => w.text || w.image || w.link)
+      .slice(0, MAX_WISH_ITEMS);
     await db
       .update(participants)
       .set({
@@ -261,18 +286,61 @@ export async function updateCard(
         clothingSize: clean(input.clothingSize, 20),
         shoeSize: clean(input.shoeSize, 20),
         wish: clean(input.wish, 140),
+        wishImage,
+        wishLink: input.wishLink === undefined ? p.wishLink : safeLink(input.wishLink),
         priceRange: clean(input.priceRange, 40),
         funFact: clean(input.funFact, 140),
         notes: clean(input.notes, 300),
-        wishItems: (input.wishItems ?? []).map((s) => clean(s, 100)).filter((s): s is string => !!s).slice(0, 8),
+        wishItems,
         avatar,
       })
       .where(eq(participants.id, participantId));
     if (p.avatar && p.avatar !== avatar) await deleteIfUnused(p.avatar);
+    const kept = new Set([wishImage, ...wishItems.map((w) => w.image)]);
+    const before = [p.wishImage, ...toWishItems(p.wishItems).map((w) => w.image)];
+    for (const image of before) if (image && !kept.has(image)) await deleteIfUnused(image);
     revalidatePath(`/eventos/${p.eventId}`, "layout");
     return { ok: true };
   } catch (e) {
     return fail((e as Error).message);
+  }
+}
+
+/** Uploads the photo of a gift idea right away (keeps each request small); the path is saved with the card. */
+export async function uploadWishImage(
+  participantId: string,
+  dataUrl: string,
+): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
+  try {
+    const u = await user();
+    const [p] = await db.select().from(participants).where(eq(participants.id, participantId));
+    if (!p || !controls(p, u.id)) return { ok: false, error: "Você não pode editar esta carta" };
+    if (typeof dataUrl !== "string" || !IMAGE_DATA_URL.test(dataUrl) || dataUrl.length > MAX_WISH_IMAGE_CHARS)
+      return { ok: false, error: "Imagem inválida ou muito grande" };
+    return { ok: true, path: await uploadDataUrl(dataUrl, "wishes") };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
+/**
+ * Looks up the product photo of a shop link (og:image…). Returns it as a data URL so the
+ * client resizes it like any picked photo and stores it with uploadWishImage.
+ */
+export async function fetchLinkImage(
+  participantId: string,
+  link: string,
+): Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }> {
+  try {
+    const u = await user();
+    const [p] = await db.select().from(participants).where(eq(participants.id, participantId));
+    if (!p || !controls(p, u.id)) return { ok: false, error: "Você não pode editar esta carta" };
+    const href = safeLink(link);
+    if (!href) return { ok: false, error: "Link inválido" };
+    const dataUrl = await productImageDataUrl(href).catch(() => null);
+    return dataUrl ? { ok: true, dataUrl } : { ok: false, error: "Não encontrei a foto do produto nesse link." };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
   }
 }
 

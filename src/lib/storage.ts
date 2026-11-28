@@ -29,16 +29,22 @@ function r2() {
 
 const objectUrl = (base: string, key: string) => `${base}/${key.split("/").map(encodeURIComponent).join("/")}`;
 
-/** Only keys we create: avatars/<uuid>.<ext> (blocks path tricks through the image route). */
+export type ImageFolder = "avatars" | "wishes";
+
+/** Only keys we create: <folder>/<uuid>.<ext> (blocks path tricks through the image route). */
 export const isValidKey = (key: string) =>
-  /^avatars\/[0-9a-f-]{36}\.(webp|jpg|png)$/.test(key);
+  /^(avatars|wishes)\/[0-9a-f-]{36}\.(webp|jpg|png)$/.test(key);
+
+/** An app path to an image we stored in the given folder. */
+export const isStoredImage = (stored: string, folder: ImageFolder) =>
+  stored.startsWith(`${IMAGE_PREFIX}${folder}/`) && isValidKey(stored.slice(IMAGE_PREFIX.length));
 
 /** Uploads an image data URL (data:image/...;base64,...) and returns the app path to store. */
-export async function uploadDataUrl(dataUrl: string): Promise<string> {
+export async function uploadDataUrl(dataUrl: string, folder: ImageFolder = "avatars"): Promise<string> {
   const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
   if (!m) throw new Error("Imagem inválida");
   const [, type, b64] = m;
-  const key = `avatars/${crypto.randomUUID()}.${EXT[type]}`;
+  const key = `${folder}/${crypto.randomUUID()}.${EXT[type]}`;
   const { client, base } = r2();
   const res = await client.fetch(objectUrl(base, key), {
     method: "PUT",

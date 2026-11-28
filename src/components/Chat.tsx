@@ -5,6 +5,7 @@ import { getThreads, sendMessage, type Threads } from "@/app/actions";
 import type { Unread } from "@/lib/events";
 import { sounds } from "@/lib/sound";
 import { Badge } from "./Badge";
+import { BubbleTabs } from "./BubbleTabs";
 
 export function Chat({
   eventId,
@@ -48,30 +49,29 @@ export function Chat({
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white/10 p-1">
-        {(
-          [
-            ["receiver", "Para quem eu tirei"],
-            ["giver", "De quem me tirou"],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={which === k}
-            onClick={() => setWhich(k)}
-            className={`relative min-h-12 rounded-xl px-2 text-sm font-bold ${which === k ? "bg-white text-ink" : "text-white"}`}
-          >
-            {label}
-            {which !== k && (
-              <Badge
-                count={k === "receiver" ? (threads?.unread.toReceiver ?? 0) : (threads?.unread.fromGiver ?? 0)}
-                one="recado novo" many="recados novos"
-              />
-            )}
-          </button>
-        ))}
-      </div>
+      <BubbleTabs
+        label="Conversas"
+        value={which}
+        onChange={setWhich}
+        tabs={[
+          {
+            key: "receiver",
+            icon: "🎁",
+            label: "Para quem eu tirei",
+            extra: which !== "receiver" && (
+              <Badge count={threads?.unread.toReceiver ?? 0} one="recado novo" many="recados novos" />
+            ),
+          },
+          {
+            key: "giver",
+            icon: "🤫",
+            label: "De quem me tirou",
+            extra: which !== "giver" && (
+              <Badge count={threads?.unread.fromGiver ?? 0} one="recado novo" many="recados novos" />
+            ),
+          },
+        ]}
+      />
       <p className="text-sm text-on-bg-soft">
         {which === "receiver"
           ? "Pergunte o que quiser (ex.: tamanho da camiseta). A pessoa não saberá que é você."

@@ -16,8 +16,8 @@ export async function lastCardOf(userId: string) {
 
 export function copyCard(p: Awaited<ReturnType<typeof lastCardOf>> | undefined) {
   if (!p) return {};
-  const { nickname, avatar, cardTitle, clothingSize, shoeSize, wish, priceRange, funFact, notes, wishItems } = p;
-  return { nickname, avatar, cardTitle, clothingSize, shoeSize, wish, priceRange, funFact, notes, wishItems };
+  const { nickname, avatar, cardTitle, clothingSize, shoeSize, wish, wishImage, wishLink, priceRange, funFact, notes, wishItems } = p;
+  return { nickname, avatar, cardTitle, clothingSize, shoeSize, wish, wishImage, wishLink, priceRange, funFact, notes, wishItems };
 }
 
 /**

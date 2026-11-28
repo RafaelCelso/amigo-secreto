@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { StoredWish } from "@/lib/wish";
 
 export const events = pgTable(
   "events",
@@ -56,10 +57,13 @@ export const participants = pgTable(
     clothingSize: text("clothing_size"),
     shoeSize: text("shoe_size"),
     wish: text("wish"),
+    wishImage: text("wish_image"), // photo of the main gift (app path in R2, /api/imagens/wishes/…)
+    wishLink: text("wish_link"), // product link of the main gift (http/https only)
     priceRange: text("price_range"),
     funFact: text("fun_fact"),
     notes: text("notes"),
-    wishItems: jsonb("wish_items").$type<string[]>().notNull().default([]),
+    // gift ideas: {text, image, link} objects (image = app path in R2); older rows may hold plain strings
+    wishItems: jsonb("wish_items").$type<StoredWish[]>().notNull().default([]),
     // Anonymous messages read up to: thread with the person I drew / thread with the person who drew me.
     readToReceiverAt: timestamp("read_to_receiver_at", { withTimezone: true }),
     readFromGiverAt: timestamp("read_from_giver_at", { withTimezone: true }),

@@ -3,8 +3,11 @@ import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { assignments, events, messages, participants, type Event, type Participant } from "@/db/schema";
 import { decryptId } from "@/lib/crypto";
+import type { WishItem } from "@/lib/wish";
 
-export type CardData = Pick<
+export type CardData = Omit<CardRow, "wishItems"> & { wishItems: WishItem[] };
+
+type CardRow = Pick<
   Participant,
   | "id"
   | "displayName"
@@ -14,6 +17,8 @@ export type CardData = Pick<
   | "clothingSize"
   | "shoeSize"
   | "wish"
+  | "wishImage"
+  | "wishLink"
   | "priceRange"
   | "funFact"
   | "notes"
@@ -29,6 +34,8 @@ export const cardColumns = {
   clothingSize: participants.clothingSize,
   shoeSize: participants.shoeSize,
   wish: participants.wish,
+  wishImage: participants.wishImage,
+  wishLink: participants.wishLink,
   priceRange: participants.priceRange,
   funFact: participants.funFact,
   notes: participants.notes,

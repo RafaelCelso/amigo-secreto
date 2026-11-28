@@ -6,9 +6,11 @@ import { getUnread } from "@/app/actions";
 import { sounds } from "@/lib/sound";
 import type { CardData, Unread } from "@/lib/events";
 import { Badge } from "./Badge";
+import { BubbleTabs, TabPanel, type TabItem } from "./BubbleTabs";
 import { CardEditor } from "./CardEditor";
 import { CardFlip } from "./CardFlip";
 import { Floating } from "./Floating";
+import { GiftCarousel, type Gift } from "./GiftCarousel";
 import { CardBack, GameCard } from "./GameCard";
 import { Chat } from "./Chat";
 import { PickCards } from "./PickCards";
@@ -73,44 +75,22 @@ export function EventView({
     }, 15_000);
     return () => clearInterval(t);
   }, [revealed, tab, eventId, me.id]);
-  const tabs: [Tab, string, string][] = [
-    ["amigo", "🎴", "Amigo"],
-    ["carta", "✏️", isDependent ? "Carta" : "Minha carta"],
-    ["recados", "💌", "Recados"],
+  const tabs: TabItem<Tab>[] = [
+    { key: "amigo", icon: "🎴", label: "Amigo" },
+    { key: "carta", icon: "✏️", label: isDependent ? "Carta" : "Minha carta" },
+    {
+      key: "recados",
+      icon: "💌",
+      label: "Recados",
+      extra: <Badge count={unreadTotal} one="recado novo" many="recados novos" />,
+    },
   ];
 
   return (
     <div className="flex flex-col gap-5">
-      <div
-        role="tablist"
-        aria-label="Seções do evento"
-        className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-[#1b1530]/60 bg-[#0b2a5e]/55 p-1.5 shadow-[inset_0_2px_6px_rgba(0,0,0,0.35)]"
-      >
-        {tabs.map(([key, icon, label]) => {
-          const active = tab === key;
-          return (
-            <button
-              key={key}
-              role="tab"
-              type="button"
-              aria-selected={active}
-              onClick={() => setTab(key)}
-              className={`relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-sm leading-tight transition-all [overflow-wrap:normal] min-[400px]:flex-row min-[400px]:gap-1.5 min-[400px]:text-[15px] ${
-                active
-                  ? "border-2 border-[#1b1530] bg-[linear-gradient(180deg,#ffe066,#ffc93c_55%,#f5a417)] font-bold text-ink shadow-[inset_0_2px_0_rgba(255,255,255,0.55),0_3px_0_#1b1530]"
-                  : "border-2 border-transparent font-semibold text-on-bg-soft hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <span aria-hidden className="text-base">
-                {icon}
-              </span>
-              {label}
-              {key === "recados" && <Badge count={unreadTotal} one="recado novo" many="recados novos" />}
-            </button>
-          );
-        })}
-      </div>
+      <BubbleTabs tabs={tabs} value={tab} onChange={setTab} label="Seções do evento" />
 
+      <TabPanel tabKey={tab}>
       {tab === "amigo" && (
         <SecretFriend
           eventId={eventId}
@@ -129,6 +109,7 @@ export function EventView({
         ) : (
           <p className="panel text-center text-lg">💌 Os recados anônimos abrem quando o sorteio for revelado.</p>
         ))}
+      </TabPanel>
     </div>
   );
 }
@@ -232,23 +213,20 @@ function SecretFriend({
 }
 
 function Tips({ card }: { card: CardData }) {
-  if (!card.wishItems.length && !card.notes) {
+  const gifts: Gift[] = [
+    ...(card.wish || card.wishImage || card.wishLink
+      ? [{ text: card.wish ?? "", image: card.wishImage, link: card.wishLink, main: true }]
+      : []),
+    ...card.wishItems,
+  ];
+  if (!gifts.length && !card.notes) {
     return <p className="text-center text-on-bg-soft">{card.displayName} ainda não deixou outras dicas.</p>;
   }
   return (
-    <div className="panel w-full">
-      <h3 className="game-text text-xl">Dicas de {card.nickname || card.displayName}</h3>
-      {card.wishItems.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-2">
-          {card.wishItems.map((w, i) => (
-            <li key={i} className="flex gap-2 rounded-xl bg-surface-2 px-3 py-2 font-semibold">
-              <span aria-hidden>🎁</span>
-              {w}
-            </li>
-          ))}
-        </ul>
-      )}
-      {card.notes && <p className="mt-3 whitespace-pre-line rounded-xl bg-yellow/30 p-3">📝 {card.notes}</p>}
+    <div className="panel flex w-full flex-col gap-3 !px-2">
+      <h3 className="game-text px-2 text-xl">Lista de presentes de {card.nickname || card.displayName}</h3>
+      {gifts.length > 0 && <GiftCarousel gifts={gifts} />}
+      {card.notes && <p className="mx-2 whitespace-pre-line rounded-xl bg-yellow/30 p-3">📝 {card.notes}</p>}
     </div>
   );
 }

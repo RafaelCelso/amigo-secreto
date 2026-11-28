@@ -23,6 +23,7 @@ import {
   type Unread,
 } from "@/lib/events";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { toWishItems } from "@/lib/wish";
 
 export default async function EventPage({ params, searchParams }: PageProps<"/eventos/[id]">) {
   const { id } = await params;
@@ -55,7 +56,8 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
     } else if (!revealTimeReached(event)) phase = { kind: "hidden" };
     else {
       phase = { kind: "reveal" };
-      [receiver] = await db.select(cardColumns).from(participants).where(eq(participants.id, rid));
+      const [row] = await db.select(cardColumns).from(participants).where(eq(participants.id, rid));
+      if (row) receiver = { ...row, wishItems: toWishItems(row.wishItems) };
     }
   }
 
@@ -134,10 +136,12 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
             clothingSize: current.clothingSize,
             shoeSize: current.shoeSize,
             wish: current.wish,
+            wishImage: current.wishImage,
+            wishLink: current.wishLink,
             priceRange: current.priceRange,
             funFact: current.funFact,
             notes: current.notes,
-            wishItems: current.wishItems,
+            wishItems: toWishItems(current.wishItems),
           }}
           isDependent={current.userId !== user.id}
           phase={phase}
