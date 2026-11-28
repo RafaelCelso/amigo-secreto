@@ -10,6 +10,7 @@ import { copyCard, lastCardOf } from "@/lib/cards";
 import { decryptId, encryptId, newInviteCode } from "@/lib/crypto";
 import { checkFeasibility, describeFeasibility, draw, DrawError, pickReceiver, type Pair } from "@/lib/draw";
 import { drawRules } from "@/lib/drawRules";
+import { deleteImage, uploadDataUrl } from "@/lib/storage";
 import {
   assignmentContext,
   controls,
@@ -212,6 +213,16 @@ export async function setGuardian(eventId: string, participantId: string, guardi
 
 const MAX_AVATAR_CHARS = 220_000;
 
+/** Removes a replaced photo from storage unless another card still uses it (cards copy the last photo). */
+async function deleteIfUnused(stored: string) {
+  const [stillUsed] = await db
+    .select({ id: participants.id })
+    .from(participants)
+    .where(eq(participants.avatar, stored))
+    .limit(1);
+  if (!stillUsed) await deleteImage(stored).catch(() => {}); // best effort: an orphan file is harmless
+}
+
 export async function updateCard(
   participantId: string,
   input: {
@@ -238,7 +249,7 @@ export async function updateCard(
     if (input.avatar !== undefined) {
       if (input.avatar === null) avatar = null;
       else if (/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(input.avatar) && input.avatar.length <= MAX_AVATAR_CHARS)
-        avatar = input.avatar;
+        avatar = await uploadDataUrl(input.avatar); // stored in R2; the row keeps just its app path
       else return fail("Imagem inválida ou muito grande");
     }
     await db
@@ -257,6 +268,7 @@ export async function updateCard(
         avatar,
       })
       .where(eq(participants.id, participantId));
+    if (p.avatar && p.avatar !== avatar) await deleteIfUnused(p.avatar);
     revalidatePath(`/eventos/${p.eventId}`, "layout");
     return { ok: true };
   } catch (e) {

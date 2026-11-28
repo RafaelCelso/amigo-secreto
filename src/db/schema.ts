@@ -48,7 +48,7 @@ export const participants = pgTable(
       .references(() => events.id, { onDelete: "cascade" }),
     displayName: text("display_name").notNull(),
     nickname: text("nickname"),
-    avatar: text("avatar"), // small resized data URL (webp/jpeg)
+    avatar: text("avatar"), // app path of the photo in R2 (/api/imagens/avatars/…); old rows may hold a data URL
     userId: text("user_id"), // Neon Auth user who IS this participant
     guardianUserId: text("guardian_user_id"), // user who manages a dependent (no phone)
     // Card attributes ("game card" stats)
