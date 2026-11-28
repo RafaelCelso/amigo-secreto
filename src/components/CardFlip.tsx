@@ -9,6 +9,7 @@ import {
   useSpring,
 } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { sounds } from "@/lib/sound";
 import { glow } from "./Floating";
 
 const SPIN = 1.5; // seconds of the reveal spin
@@ -51,14 +52,17 @@ export function CardFlip({
       return;
     }
     if (!flipped) {
+      sounds.flipBack();
       rot.set(rot.get() % 360); // e.g. 900° → 180°, so hiding is a single half-turn back (even mid-spin)
       const a = animate(rot, 0, { duration: 0.6, ease: [0.2, 0.8, 0.2, 1] });
       return () => a.stop();
     }
     if (reduce) {
+      sounds.flip();
       const a = animate(rot, 180, { duration: 0.6 });
       return () => a.stop();
     }
+    sounds.reveal(LAND);
     // 900° ≡ 180°: lands on the front after 2.5 turns
     const a = animate(rot, 900, { duration: SPIN, ease: [0.16, 1, 0.3, 1] });
     const s = animate(scale, [1, 0.82, 1.12, 1], { duration: SPIN, times: [0, 0.3, 0.65, 1] });
@@ -93,6 +97,7 @@ export function CardFlip({
     <div
       role="button"
       tabIndex={0}
+      data-sound="none"
       aria-label={label}
       aria-pressed={flipped}
       onClick={onToggle}

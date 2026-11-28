@@ -1,5 +1,5 @@
 // Minimal service worker: cache static assets, network-first for pages (never caches API/auth/actions).
-const CACHE = "amigo-secreto-v1";
+const CACHE = "amigo-secreto-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
@@ -23,7 +23,11 @@ self.addEventListener("fetch", (event) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
+            // clone right away: once the page starts reading `res`, its body can't be cloned anymore
+            if (res.ok) {
+              const copy = res.clone();
+              event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)));
+            }
             return res;
           }),
       ),

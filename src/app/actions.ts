@@ -493,8 +493,13 @@ export async function getThreads(
 
 /** Unread counts for the tab badges (polled while the event page is open). */
 export async function getUnread(eventId: string, participantId: string): Promise<Unread> {
-  const { me } = await threadContext(eventId, participantId);
-  return unreadCounts(eventId, me);
+  try {
+    const { me } = await threadContext(eventId, participantId);
+    return unreadCounts(eventId, me);
+  } catch {
+    // not revealed yet / no access (e.g. the draw was redone): nothing to notify
+    return { toReceiver: 0, fromGiver: 0 };
+  }
 }
 
 export async function sendMessage(

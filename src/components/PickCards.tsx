@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { pickCard } from "@/app/actions";
+import { sounds } from "@/lib/sound";
 import { MiniCardBack } from "./GameCard";
 
 /**
@@ -31,9 +32,11 @@ export function PickCards({
     if (chosen !== null) return;
     setChosen(i);
     setError(null);
+    sounds.pick();
     start(async () => {
       const res = await pickCard(eventId, participantId);
       if (!res.ok) {
+        sounds.error();
         setError(res.error);
         setChosen(null);
         return;
@@ -45,7 +48,7 @@ export function PickCards({
 
   const cols = count <= 4 ? "grid-cols-2" : count <= 9 ? "grid-cols-3" : "grid-cols-4";
   return (
-    <div className="flex w-full flex-col items-center gap-4">
+    <div data-sound="none" className="flex w-full flex-col items-center gap-4">
       <p className="text-center text-lg font-bold text-white">
         {chosen === null ? "Escolha uma carta 👇" : "Embaralhando o destino…"}
       </p>

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Lilita_One, Nunito } from "next/font/google";
 import { RegisterSW } from "@/components/RegisterSW";
+import { SoundControls } from "@/components/SoundControls";
 import "./globals.css";
 
 const display = Lilita_One({ variable: "--font-display", subsets: ["latin"], weight: "400" });
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-dvh font-sans">
         {children}
         <RegisterSW />
+        <SoundControls />
       </body>
     </html>
   );

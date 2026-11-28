@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getUnread } from "@/app/actions";
+import { sounds } from "@/lib/sound";
 import type { CardData, Unread } from "@/lib/events";
 import { Badge } from "./Badge";
 import { CardEditor } from "./CardEditor";
@@ -52,6 +53,13 @@ export function EventView({
   const [unread, setUnread] = useState(initialUnread);
   const onUnread = useCallback((u: Unread) => setUnread(u), []);
   const unreadTotal = unread.toReceiver + unread.fromGiver;
+
+  // chime when a new message arrives (not for the ones already waiting when the page opened)
+  const lastTotal = useRef(unreadTotal);
+  useEffect(() => {
+    if (unreadTotal > lastTotal.current) sounds.notify();
+    lastTotal.current = unreadTotal;
+  }, [unreadTotal]);
 
   // Keep the "Recados" badge fresh while elsewhere on the page (the chat itself polls when open).
   useEffect(() => {

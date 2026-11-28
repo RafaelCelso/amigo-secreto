@@ -16,7 +16,7 @@ export function AppShell({
   hideHeader?: boolean;
 }) {
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+12px)]">
+    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+80px)] pt-[calc(env(safe-area-inset-top)+12px)]">
       {!hideHeader && (
         <header className="mb-4 flex min-h-12 items-center gap-2">
           {back && (

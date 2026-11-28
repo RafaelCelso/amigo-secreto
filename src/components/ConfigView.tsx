@@ -16,6 +16,7 @@ import {
   type ActionResult,
 } from "@/app/actions";
 import { checkFeasibility, describeFeasibility } from "@/lib/draw";
+import { sounds } from "@/lib/sound";
 import { DateField } from "./DateField";
 import { DrawModeFields } from "./DrawModeFields";
 import { RevealFields } from "./RevealFields";
@@ -80,14 +81,17 @@ export function ConfigView({
   );
   const problem = describeFeasibility(feasibility, nameOf);
 
-  const act = (fn: () => Promise<ActionResult>, ok?: string) =>
+  const act = (fn: () => Promise<ActionResult>, ok?: string, fanfare = false) =>
     start(async () => {
       setError(null);
       setNotice(null);
       const res = await fn();
-      if (!res.ok) setError(res.error);
-      else {
+      if (!res.ok) {
+        sounds.error();
+        setError(res.error);
+      } else {
         if (ok) setNotice(ok);
+        if (fanfare) sounds.success();
         router.refresh();
       }
     });
@@ -369,9 +373,9 @@ export function ConfigView({
               onClick={() => {
                 const c = confirm;
                 setConfirm(null);
-                if (c === "draw") act(() => runDraw(event.id), "Sorteio feito! 🎉 Avise a família para olhar suas cartas.");
+                if (c === "draw") act(() => runDraw(event.id), "Sorteio feito! 🎉 Avise a família para olhar suas cartas.", true);
                 if (c === "open")
-                  act(() => openPicking(event.id), "Cartas liberadas! 🃏 Avise a família para escolher a sua.");
+                  act(() => openPicking(event.id), "Cartas liberadas! 🃏 Avise a família para escolher a sua.", true);
                 if (c === "reset") act(() => resetDraw(event.id), "Sorteio desfeito. Ajuste o que precisar e sorteie de novo.");
                 if (c === "delete") start(() => deleteEvent(event.id));
               }}

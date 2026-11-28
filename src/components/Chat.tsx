@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { getThreads, sendMessage, type Threads } from "@/app/actions";
 import type { Unread } from "@/lib/events";
+import { sounds } from "@/lib/sound";
 import { Badge } from "./Badge";
 
 export function Chat({
@@ -103,7 +104,11 @@ export function Chat({
           start(async () => {
             setError(null);
             const res = await sendMessage(eventId, participantId, which, body);
-            if (!res.ok) return setError(res.error);
+            if (!res.ok) {
+              sounds.error();
+              return setError(res.error);
+            }
+            sounds.send();
             setText("");
             await refresh();
           });
