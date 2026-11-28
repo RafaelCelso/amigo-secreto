@@ -5,7 +5,8 @@ import { HeroCard } from "@/components/HeroCard";
 import { JoinCodeForm } from "@/components/JoinCodeForm";
 import { StatusChip } from "@/components/StatusChip";
 import { getUser } from "@/lib/auth/server";
-import { eventStatus, listEventsForUser, splitActive } from "@/lib/events";
+import { eventStatus, listEventsForUser, peopleByEvent, splitActive } from "@/lib/events";
+import { Avatar } from "@/components/ParticipantList";
 import { formatDate } from "@/lib/format";
 
 export default async function Home() {
@@ -14,6 +15,7 @@ export default async function Home() {
 
   const list = await listEventsForUser(user.id);
   const { active, past } = splitActive(list);
+  const people = await peopleByEvent(list.map((e) => e.id));
 
   return (
     <AppShell userName={user.name}>
@@ -37,7 +39,7 @@ export default async function Home() {
           </p>
         )}
         {active.map((e) => (
-          <EventRow key={e.id} e={e} owner={e.ownerUserId === user.id} />
+          <EventRow key={e.id} e={e} owner={e.ownerUserId === user.id} people={people.get(e.id) ?? []} />
         ))}
       </section>
 
@@ -45,7 +47,7 @@ export default async function Home() {
         <section className="flex flex-col gap-3">
           <h2 className="game-text text-2xl text-on-bg-soft">Anteriores</h2>
           {past.map((e) => (
-            <EventRow key={e.id} e={e} owner={e.ownerUserId === user.id} />
+            <EventRow key={e.id} e={e} owner={e.ownerUserId === user.id} people={people.get(e.id) ?? []} />
           ))}
         </section>
       )}
@@ -56,10 +58,14 @@ export default async function Home() {
 function EventRow({
   e,
   owner,
+  people,
 }: {
   e: Awaited<ReturnType<typeof listEventsForUser>>[number];
   owner: boolean;
+  people: { id: string; displayName: string; avatar: string | null }[];
 }) {
+  const MAX = 5;
+  const extra = people.length - MAX;
   return (
     <Link href={`/eventos/${e.id}`} className="panel flex items-center gap-4 !p-4 transition active:scale-[0.98]">
       <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-2xl bg-surface-2 text-3xl">
@@ -71,6 +77,20 @@ function EventRow({
           {e.exchangeDate ? `Troca em ${formatDate(e.exchangeDate)}` : "Sem data de troca"}
           {owner && " · Você organiza"}
         </span>
+        {people.length > 0 && (
+          <span className="mt-2 flex items-center" aria-label={`${people.length} participantes`}>
+            <span aria-hidden className="flex -space-x-2">
+              {people.slice(0, MAX).map((p) => (
+                <Avatar key={p.id} p={p} size="size-8 text-xs" />
+              ))}
+              {extra > 0 && (
+                <span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-[#1b1530] bg-surface-2 text-xs font-extrabold text-ink">
+                  +{extra}
+                </span>
+              )}
+            </span>
+          </span>
+        )}
       </span>
       <StatusChip status={eventStatus(e)} />
     </Link>

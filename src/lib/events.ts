@@ -108,6 +108,19 @@ export async function listEventsForUser(userId: string) {
   return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
+/** Names and photos of everyone in each event (for the avatar stacks on the home page). */
+export async function peopleByEvent(eventIds: string[]) {
+  const out = new Map<string, { id: string; displayName: string; avatar: string | null }[]>();
+  if (!eventIds.length) return out;
+  const rows = await db
+    .select({ id: participants.id, eventId: participants.eventId, displayName: participants.displayName, avatar: participants.avatar })
+    .from(participants)
+    .where(inArray(participants.eventId, eventIds))
+    .orderBy(asc(participants.createdAt));
+  for (const { eventId, ...p } of rows) out.set(eventId, [...(out.get(eventId) ?? []), p]);
+  return out;
+}
+
 /** Active = no exchange date yet, or the exchange was less than a day ago. */
 export function splitActive<T extends Pick<Event, "exchangeDate">>(list: T[], now = new Date()) {
   const cutoff = now.getTime() - 86_400_000;

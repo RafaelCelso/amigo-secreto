@@ -17,6 +17,7 @@ import {
 } from "@/app/actions";
 import { checkFeasibility, describeFeasibility } from "@/lib/draw";
 import { sounds } from "@/lib/sound";
+import { BubbleTabs, type TabItem } from "./BubbleTabs";
 import { DateField } from "./DateField";
 import { DrawModeFields } from "./DrawModeFields";
 import { RevealFields } from "./RevealFields";
@@ -65,6 +66,7 @@ export function ConfigView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | "draw" | "open" | "reset" | "delete">(null);
+  const [tab, setTab] = useState<ConfigTab>("sorteio");
 
   const nameOf = (id: string) => people.find((p) => p.id === id)?.displayName ?? "?";
   const members = people.filter((p) => p.userId);
@@ -127,7 +129,23 @@ export function ConfigView({
         </p>
       )}
 
+      <BubbleTabs
+        tabs={
+          [
+            { key: "sorteio", icon: "🎲", label: "Sorteio" },
+            { key: "pessoas", icon: "👥", label: "Pessoas", extra: <Count n={people.length} label="participantes" /> },
+            { key: "regras", icon: "🚫", label: "Regras", extra: <Count n={pairs.length} label="regras" /> },
+            { key: "ajustes", icon: "⚙️", label: "Ajustes" },
+          ] satisfies TabItem<ConfigTab>[]
+        }
+        value={tab}
+        onChange={setTab}
+        label="Seções da organização"
+      />
+
+      {/* All panels stay mounted (hidden when inactive) so a half-filled form survives a tab switch. */}
       {/* Draw */}
+      <Panel show={tab === "sorteio"}>
       <Section
         title={event.drawn ? "Sorteio realizado ✅" : event.picking ? "Escolha das cartas 🃏" : "Sorteio"}
       >
@@ -186,8 +204,10 @@ export function ConfigView({
           </>
         )}
       </Section>
+      </Panel>
 
       {/* Participants */}
+      <Panel show={tab === "pessoas"}>
       <Section title={`Participantes (${people.length})`}>
         <ul className="flex flex-col gap-2">
           {people.map((p) => (
@@ -244,8 +264,10 @@ export function ConfigView({
         </ul>
         {!locked && <AddPerson eventId={event.id} members={members.filter((m) => m.userId !== me)} act={act} pending={pending} />}
       </Section>
+      </Panel>
 
       {/* Exclusions */}
+      <Panel show={tab === "regras"}>
       <Section title="Quem não pode tirar quem">
         <p className="text-sm text-ink-soft">Ex.: casais, pais e filhos pequenos.</p>
         {pairs.length > 0 && (
@@ -281,8 +303,10 @@ export function ConfigView({
         )}
         {!locked && people.length >= 2 && <AddRule eventId={event.id} people={people} act={act} pending={pending} />}
       </Section>
+      </Panel>
 
       {/* Settings */}
+      <Panel show={tab === "ajustes"}>
       <Section title="Configurações">
         <form
           className="flex flex-col gap-4"
@@ -322,10 +346,10 @@ export function ConfigView({
           </button>
         </form>
       </Section>
-
       <button type="button" className="btn-ghost w-full !border-danger/60 !text-pink" onClick={() => setConfirm("delete")}>
         Excluir evento
       </button>
+      </Panel>
 
       {confirm && (
         <Modal onClose={() => setConfirm(null)}>
@@ -389,6 +413,30 @@ export function ConfigView({
   );
 }
 
+type ConfigTab = "sorteio" | "pessoas" | "regras" | "ajustes";
+
+/** Small count chip on a tab corner (hidden when zero). */
+function Count({ n, label }: { n: number; label: string }) {
+  if (n <= 0) return null;
+  return (
+    <span
+      aria-label={`${n} ${label}`}
+      className="pointer-events-none absolute -right-1.5 -top-2 z-10 grid h-6 min-w-6 place-items-center rounded-full border-2 border-[#1b1530] bg-white px-1.5 text-xs font-extrabold leading-none text-ink shadow-[0_2px_0_#1b1530]"
+    >
+      {n}
+    </span>
+  );
+}
+
+/** One tab's content; the CSS animation replays whenever a hidden panel is shown again. */
+function Panel({ show, children }: { show: boolean; children: ReactNode }) {
+  return (
+    <div role="tabpanel" hidden={!show} className="flex flex-col gap-5 motion-safe:animate-[tab-in_0.2s_ease-out]">
+      {children}
+    </div>
+  );
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="panel flex flex-col gap-3">
@@ -413,6 +461,9 @@ function Modal({ children, onClose }: { children: ReactNode; onClose: () => void
   );
 }
 
+// narrow phones: icon above the label so "Compartilhar" never breaks mid-word
+const INVITE_BTN = "flex-col !gap-0.5 !px-2 whitespace-nowrap leading-tight min-[400px]:flex-row min-[400px]:!gap-2";
+
 function InviteCard({ code, name }: { code: string; name: string }) {
   const [copied, setCopied] = useState(false);
   const link = typeof window !== "undefined" ? `${window.location.origin}/entrar/${code}` : `/entrar/${code}`;
@@ -424,18 +475,19 @@ function InviteCard({ code, name }: { code: string; name: string }) {
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button
           type="button"
-          className="btn-accent"
+          className={`btn-accent ${INVITE_BTN}`}
           onClick={async () => {
             await navigator.clipboard?.writeText(link).catch(() => {});
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
           }}
         >
-          {copied ? "Copiado!" : "📋 Copiar link"}
+          <span aria-hidden>{copied ? "✅" : "📋"}</span>
+          <span>{copied ? "Copiado!" : "Copiar link"}</span>
         </button>
         <button
           type="button"
-          className="btn-neutral"
+          className={`btn-neutral ${INVITE_BTN}`}
           onClick={() => {
             if (navigator.share)
               navigator
@@ -444,7 +496,8 @@ function InviteCard({ code, name }: { code: string; name: string }) {
             else navigator.clipboard?.writeText(link);
           }}
         >
-          📤 Compartilhar
+          <span aria-hidden>📤</span>
+          <span>Compartilhar</span>
         </button>
       </div>
     </section>

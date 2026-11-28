@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { SignOutButton } from "./SignOutButton";
+import { ProfileLink } from "./ProfileLink";
 
 export function AppShell({
   children,
@@ -34,7 +34,7 @@ export function AppShell({
             </h1>
           )}
           {!title && <span className="flex-1" />}
-          {userName !== undefined && <SignOutButton />}
+          {userName !== undefined && <ProfileLink name={userName} compact={!!title} />}
         </header>
       )}
       <main className="flex flex-1 flex-col gap-5">{children}</main>

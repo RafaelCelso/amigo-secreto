@@ -52,7 +52,8 @@ export function ParticipantList({ people }: { people: ParticipantSummary[] }) {
   );
 }
 
-function Avatar({ p, size }: { p: ParticipantSummary; size: string }) {
+/** Round photo (or initials) framed in the person's card colors. */
+export function Avatar({ p, size }: { p: Pick<ParticipantSummary, "id" | "displayName" | "avatar">; size: string }) {
   const pal = paletteFor(p.id);
   return p.avatar ? (
     // eslint-disable-next-line @next/next/no-img-element

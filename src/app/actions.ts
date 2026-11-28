@@ -344,6 +344,20 @@ export async function fetchLinkImage(
   }
 }
 
+/** After a name change on the profile: use the new name on the user's own cards in every event. */
+export async function renameMyCards(name: string): Promise<ActionResult> {
+  try {
+    const u = await user();
+    const displayName = clean(name, 60);
+    if (!displayName) return fail("Informe o nome");
+    await db.update(participants).set({ displayName }).where(eq(participants.userId, u.id));
+    revalidatePath("/", "layout");
+    return { ok: true };
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+}
+
 /* ------------------------------ Invite ----------------------------- */
 
 /* ---------------------------- Exclusions --------------------------- */
