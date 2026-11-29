@@ -40,3 +40,34 @@ export function renderIcon(size: number, maskable = false) {
     { width: size, height: size },
   );
 }
+
+/**
+ * Notification badge (Android status bar): only the alpha channel is used, so it's a white
+ * silhouette of the app icon (tilted card with a "?") on a transparent background.
+ */
+export function renderBadge(size = 96) {
+  return new ImageResponse(
+    (
+      <div style={{ width: size, height: size, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div
+          style={{
+            width: size * 0.6,
+            height: size * 0.84,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            border: `${size * 0.08}px solid #fff`,
+            borderRadius: size * 0.12,
+            transform: "rotate(-8deg)",
+            color: "#fff",
+            fontSize: size * 0.56,
+            fontWeight: 900,
+          }}
+        >
+          ?
+        </div>
+      </div>
+    ),
+    { width: size, height: size },
+  );
+}

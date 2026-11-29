@@ -61,7 +61,10 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || "Amigo Secreto", {
       body: data.body || "",
+      // big picture: the app icon; badge: its white silhouette for the Android status bar
+      // (without a badge Android shows the browser's icon there)
       icon: "/icons/192",
+      badge: "/icons/badge",
       tag: data.tag,
       renotify: !!data.tag,
       lang: "pt-BR",
