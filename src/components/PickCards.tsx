@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { pickCard } from "@/app/actions";
 import { sounds } from "@/lib/sound";
 import { MiniCardBack } from "./GameCard";
+import { toast } from "@/lib/toast";
 
 /**
  * Participants mode: a spread of face-down cards, one per person this participant can still get.
@@ -25,19 +26,17 @@ export function PickCards({
   const router = useRouter();
   const reduce = useReducedMotion();
   const [chosen, setChosen] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   function choose(i: number) {
     if (chosen !== null) return;
     setChosen(i);
-    setError(null);
     sounds.pick();
     start(async () => {
       const res = await pickCard(eventId, participantId);
       if (!res.ok) {
         sounds.error();
-        setError(res.error);
+        toast.error(res.error);
         setChosen(null);
         return;
       }
@@ -84,11 +83,6 @@ export function PickCards({
           );
         })}
       </div>
-      {error && (
-        <p role="alert" className="panel w-full text-center font-bold text-danger">
-          {error}
-        </p>
-      )}
     </div>
   );
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "participants" ADD COLUMN "co_organizer" boolean DEFAULT false NOT NULL;

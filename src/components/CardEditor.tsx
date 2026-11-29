@@ -1,5 +1,6 @@
 "use client";
 
+import { loading } from "@/lib/loading";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { updateCard } from "@/app/actions";
@@ -9,6 +10,7 @@ import { MAX_WISH_ITEMS, safeLink, type WishItem } from "@/lib/wish";
 import { BubbleTabs, TabPanel, type TabItem } from "./BubbleTabs";
 import { GameCard } from "./GameCard";
 import { badLink, WishFields } from "./WishFields";
+import { toast } from "@/lib/toast";
 
 const EMPTY: WishItem = { text: "", image: null, link: null };
 
@@ -30,7 +32,6 @@ export function CardEditor({ card }: { card: CardData }) {
   const [section, setSection] = useState<Section>("perfil");
   const [busy, setBusy] = useState(0);
   const onBusy = (b: boolean) => setBusy((n) => Math.max(0, n + (b ? 1 : -1)));
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
   // avatar as last saved, so saving twice doesn't upload the same photo again
@@ -52,16 +53,15 @@ export function CardEditor({ card }: { card: CardData }) {
   function save() {
     if (badLink(form.wishLink)) {
       setSection("presente");
-      setMsg({ ok: false, text: "Confira o link do presente: use o endereço completo do produto." });
+      toast.error("Confira o link do presente: use o endereço completo do produto.");
       return;
     }
     if (items.some((it) => badLink(it.link))) {
       setSection("ideias");
-      setMsg({ ok: false, text: "Confira os links das ideias: use o endereço completo do produto." });
+      toast.error("Confira os links das ideias: use o endereço completo do produto.");
       return;
     }
     start(async () => {
-      setMsg(null);
       const res = await updateCard(card.id, {
         displayName: form.displayName,
         nickname: form.nickname ?? "",
@@ -77,7 +77,8 @@ export function CardEditor({ card }: { card: CardData }) {
         wishItems: items.map((it) => ({ ...it, link: safeLink(it.link) })),
         avatar: form.avatar !== savedAvatar.current ? form.avatar : undefined,
       });
-      setMsg(res.ok ? { ok: true, text: "Carta salva! ✨" } : { ok: false, text: res.error });
+      if (res.ok) toast.success("Carta salva! ✨");
+      else toast.error(res.error);
       if (res.ok) {
         savedAvatar.current = form.avatar;
         router.refresh();
@@ -203,15 +204,11 @@ export function CardEditor({ card }: { card: CardData }) {
           )}
         </TabPanel>
 
-        {msg && (
-          <p role="status" className={`rounded-xl px-4 py-3 font-bold ${msg.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-danger"}`}>
-            {msg.text}
-          </p>
-        )}
         <button
           type="button"
           onClick={save}
           disabled={pending || busy > 0}
+          {...loading(pending)}
           className="btn-primary w-full !min-h-14"
         >
           {pending ? "Salvando…" : "Salvar carta"}
@@ -232,7 +229,7 @@ export function CardEditor({ card }: { card: CardData }) {
             const avatar = await resizeImage(file);
             setForm((f) => ({ ...f, avatar }));
           } catch {
-            setMsg({ ok: false, text: "Não consegui ler essa imagem." });
+            toast.error("Não consegui ler essa imagem.");
           }
         }}
       />

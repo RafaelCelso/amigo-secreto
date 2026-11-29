@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { InstallBanner } from "./InstallBanner";
 import { ProfileLink } from "./ProfileLink";
 
 export function AppShell({
@@ -17,6 +18,7 @@ export function AppShell({
 }) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+80px)] pt-[calc(env(safe-area-inset-top)+12px)]">
+      <InstallBanner />
       {!hideHeader && (
         <header className="mb-4 flex min-h-12 items-center gap-2">
           {back && (

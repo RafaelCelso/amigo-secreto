@@ -2,26 +2,33 @@
 
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { assignments, events, exclusions, messages, participants } from "@/db/schema";
+import { assignments, events, exclusions, messages, participants, pushSubscriptions } from "@/db/schema";
 import { getUser, type SessionUser } from "@/lib/auth/server";
 import { copyCard, lastCardOf } from "@/lib/cards";
 import { decryptId, encryptId, newInviteCode } from "@/lib/crypto";
 import { checkFeasibility, describeFeasibility, draw, DrawError, pickReceiver, type Pair } from "@/lib/draw";
 import { drawRules } from "@/lib/drawRules";
 import { productImageDataUrl } from "@/lib/linkImage";
+import { notifyCardsReleased, notifyDrawDone, notifyNewMessage } from "@/lib/notify";
 import { deleteImage, isStoredImage, uploadDataUrl } from "@/lib/storage";
 import { MAX_WISH_ITEMS, safeLink, toWishItems, type WishItem } from "@/lib/wish";
+import { revealOrder } from "@/lib/revealOrder";
 import {
+  allPairs,
   assignmentContext,
+  cardColumns,
   controls,
   giverOf,
   isLocked,
   isRevealed,
   loadEventForUser,
   receiverOf,
+  revealTimeReached,
   unreadCounts,
+  type CardData,
   type Unread,
 } from "@/lib/events";
 
@@ -53,6 +60,13 @@ async function ownerEvent(eventId: string) {
   const loaded = await loadEventForUser(eventId, u.id);
   if (!loaded || !loaded.isOwner) throw new Error("Apenas o organizador pode fazer isso.");
   return { u, ...loaded };
+}
+
+/** Only the person who created the event (not co-organizers). */
+async function mainOwnerEvent(eventId: string) {
+  const res = await ownerEvent(eventId);
+  if (!res.isMainOwner) throw new Error("Apenas quem criou o evento pode fazer isso.");
+  return res;
 }
 
 /* ----------------------------- Events ----------------------------- */
@@ -109,12 +123,15 @@ export async function updateEventSettings(eventId: string, formData: FormData): 
       const [prev] = await db.select().from(events).where(eq(events.id, avoidEventId));
       if (!prev || prev.ownerUserId !== u.id || prev.id === eventId) return fail("Evento anterior inválido");
     }
+    const exchangeDate = parseDate(clean(formData.get("exchangeDate")));
     await db
       .update(events)
       .set({
         name,
         suggestedValue: clean(formData.get("suggestedValue"), 40),
-        exchangeDate: parseDate(clean(formData.get("exchangeDate"))),
+        exchangeDate,
+        // a new exchange date re-arms the "faltam N dias" reminders
+        ...(exchangeDate?.getTime() !== event.exchangeDate?.getTime() && { lastReminderDays: null }),
         revealMode,
         revealAt,
         avoidEventId,
@@ -130,7 +147,7 @@ export async function updateEventSettings(eventId: string, formData: FormData): 
 }
 
 export async function deleteEvent(eventId: string) {
-  await ownerEvent(eventId);
+  await mainOwnerEvent(eventId);
   await db.delete(events).where(eq(events.id, eventId));
   redirect("/");
 }
@@ -180,6 +197,26 @@ export async function removeParticipant(eventId: string, participantId: string):
       .delete(participants)
       .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId)));
     revalidatePath(`/eventos/${eventId}`, "layout");
+    return { ok: true };
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+}
+
+/** Makes a participant who joined with their own account a co-organizer (or takes the role back). */
+export async function setCoOrganizer(eventId: string, participantId: string, on: boolean): Promise<ActionResult> {
+  try {
+    const { u } = await mainOwnerEvent(eventId);
+    const [p] = await db
+      .select({ userId: participants.userId })
+      .from(participants)
+      .where(and(eq(participants.id, participantId), eq(participants.eventId, eventId)));
+    if (!p) return fail("Participante não encontrado");
+    if (!p.userId) return fail("Só quem entrou no app com a própria conta pode ser co-organizador.");
+    if (p.userId === u.id) return fail("Você já é o organizador.");
+    await db.update(participants).set({ coOrganizer: on }).where(eq(participants.id, participantId));
+    revalidatePath(`/eventos/${eventId}`, "layout");
+    revalidatePath("/");
     return { ok: true };
   } catch (e) {
     return fail((e as Error).message);
@@ -436,6 +473,8 @@ export async function runDraw(eventId: string): Promise<ActionResult> {
     });
     revalidatePath(`/eventos/${eventId}`, "layout");
     revalidatePath("/");
+    const actor = (await user()).id;
+    after(() => notifyDrawDone({ ...event, drawnAt: new Date() }, actor));
     return { ok: true };
   } catch (e) {
     return fail((e as Error).message);
@@ -464,6 +503,8 @@ export async function openPicking(eventId: string): Promise<ActionResult> {
     await db.update(events).set({ pickOpenedAt: new Date() }).where(eq(events.id, eventId));
     revalidatePath(`/eventos/${eventId}`, "layout");
     revalidatePath("/");
+    const actor = (await user()).id;
+    after(() => notifyCardsReleased(event, actor));
     return { ok: true };
   } catch (e) {
     return fail((e as Error).message);
@@ -518,13 +559,80 @@ export async function resetDraw(eventId: string): Promise<ActionResult> {
     await db.transaction(async (tx) => {
       await tx.delete(assignments).where(eq(assignments.eventId, eventId));
       await tx.delete(messages).where(eq(messages.eventId, eventId));
-      await tx.update(events).set({ drawnAt: null, pickOpenedAt: null }).where(eq(events.id, eventId));
+      await tx.update(events).set({ drawnAt: null, pickOpenedAt: null, liveRevealStartedAt: null, lastReminderDays: null }).where(eq(events.id, eventId));
+      await tx.update(participants).set({ giftBoughtAt: null }).where(eq(participants.eventId, eventId));
     });
     revalidatePath(`/eventos/${eventId}`, "layout");
     revalidatePath("/");
     return { ok: true };
   } catch (e) {
     return fail((e as Error).message);
+  }
+}
+
+/* --------------------------- Gift progress -------------------------- */
+
+/** The giver marks (or unmarks) the gift for the person they drew as bought. */
+export async function setGiftBought(eventId: string, participantId: string, bought: boolean): Promise<ActionResult> {
+  try {
+    const u = await user();
+    const loaded = await loadEventForUser(eventId, u.id);
+    const me = loaded?.mine.find((p) => p.id === participantId);
+    if (!loaded || !me) return fail("Sem acesso");
+    if (!isRevealed(loaded.event) || !(await receiverOf(eventId, me.id)))
+      return fail("Você ainda não sabe quem tirou.");
+    await db
+      .update(participants)
+      .set({ giftBoughtAt: bought ? new Date() : null })
+      .where(eq(participants.id, me.id));
+    revalidatePath(`/eventos/${eventId}`, "layout");
+    return { ok: true };
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+}
+
+/* ---------------------------- Live reveal --------------------------- */
+
+export type RevealStep = {
+  giver: { id: string; displayName: string; nickname: string | null; avatar: string | null };
+  receiver: CardData;
+  newRound: boolean;
+};
+
+/**
+ * Organizer only, once the draw is done and its reveal time came: every pair, in reveal order, for the
+ * "revelação ao vivo" screen. The first call records the start time, which every participant sees.
+ */
+export async function startLiveReveal(
+  eventId: string,
+): Promise<{ ok: true; steps: RevealStep[] } | { ok: false; error: string }> {
+  try {
+    const { event } = await ownerEvent(eventId);
+    if (!event.drawnAt) return { ok: false, error: "O sorteio ainda não foi feito." };
+    if (!revealTimeReached(event)) return { ok: false, error: "A revelação ainda não chegou na data marcada." };
+    const cards = await db
+      .select(cardColumns)
+      .from(participants)
+      .where(eq(participants.eventId, eventId))
+      .orderBy(asc(participants.createdAt));
+    const byId = new Map(cards.map((c) => [c.id, { ...c, wishItems: toWishItems(c.wishItems) }]));
+    const order = revealOrder(
+      cards.map((c) => c.id),
+      await allPairs(eventId),
+    );
+    if (!event.liveRevealStartedAt)
+      await db.update(events).set({ liveRevealStartedAt: new Date() }).where(eq(events.id, eventId));
+    revalidatePath(`/eventos/${eventId}`, "layout");
+    const steps = order.flatMap(({ giverId, receiverId, newRound }) => {
+      const g = byId.get(giverId);
+      const r = byId.get(receiverId);
+      if (!g || !r) return [];
+      return [{ giver: { id: g.id, displayName: g.displayName, nickname: g.nickname, avatar: g.avatar }, receiver: r, newRound }];
+    });
+    return { ok: true, steps };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
   }
 }
 
@@ -539,7 +647,7 @@ async function threadContext(eventId: string, participantId: string) {
   const me = loaded?.mine.find((p) => p.id === participantId);
   if (!loaded || !me) throw new Error("Sem acesso");
   if (!isRevealed(loaded.event)) throw new Error("Os recados abrem quando o sorteio for revelado.");
-  return { event: loaded.event, me };
+  return { event: loaded.event, me, u };
 }
 
 /** Loads both threads; `viewing` marks that thread as read up to the newest message just loaded. */
@@ -603,17 +711,64 @@ export async function sendMessage(
   body: string,
 ): Promise<ActionResult> {
   try {
-    await threadContext(eventId, participantId);
+    const { event, u } = await threadContext(eventId, participantId);
     const text = clean(body, 500);
     if (!text) return fail("Escreva uma mensagem");
+    let recipient: string;
     if (to === "receiver") {
-      if (!(await receiverOf(eventId, participantId))) return fail("Sorteio não encontrado");
+      const receiver = await receiverOf(eventId, participantId);
+      if (!receiver) return fail("Sorteio não encontrado");
       await db.insert(messages).values({ eventId, giverId: participantId, fromGiver: true, body: text });
+      recipient = receiver;
     } else {
       const giver = await giverOf(eventId, participantId);
       if (!giver) return fail("Sorteio não encontrado");
       await db.insert(messages).values({ eventId, giverId: giver, fromGiver: false, body: text });
+      recipient = giver;
     }
+    after(() => notifyNewMessage(event, recipient, u.id));
+    return { ok: true };
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+}
+
+/* -------------------------- Push notifications -------------------------- */
+
+export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+/** Saves this device's push subscription for the signed-in user (a device moves to whoever signs in on it). */
+export async function savePushSubscription(sub: PushSubscriptionInput): Promise<ActionResult> {
+  try {
+    const u = await user();
+    const endpoint = String(sub?.endpoint ?? "");
+    const p256dh = String(sub?.keys?.p256dh ?? "");
+    const auth = String(sub?.keys?.auth ?? "");
+    let url: URL;
+    try {
+      url = new URL(endpoint);
+    } catch {
+      return fail("Inscrição inválida");
+    }
+    if (url.protocol !== "https:" || endpoint.length > 1000 || !p256dh || p256dh.length > 200 || !auth || auth.length > 100)
+      return fail("Inscrição inválida");
+    await db
+      .insert(pushSubscriptions)
+      .values({ userId: u.id, endpoint, p256dh, auth })
+      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: u.id, p256dh, auth } });
+    return { ok: true };
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+}
+
+/** Turns notifications off for this device (also called on sign-out). */
+export async function deletePushSubscription(endpoint: string): Promise<ActionResult> {
+  try {
+    const u = await user();
+    await db
+      .delete(pushSubscriptions)
+      .where(and(eq(pushSubscriptions.endpoint, String(endpoint)), eq(pushSubscriptions.userId, u.id)));
     return { ok: true };
   } catch (e) {
     return fail((e as Error).message);

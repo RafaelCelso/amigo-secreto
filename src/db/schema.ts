@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -33,6 +34,10 @@ export const events = pgTable(
       .default("organizer"),
     // participants mode: when the organizer closed the list and opened the card picking.
     pickOpenedAt: timestamp("pick_opened_at", { withTimezone: true }),
+    // when the organizer first opened the live reveal (shows every pair on one screen); everyone sees this
+    liveRevealStartedAt: timestamp("live_reveal_started_at", { withTimezone: true }),
+    // last "faltam N dias" reminder pushed (N), so the daily job never repeats one
+    lastReminderDays: integer("last_reminder_days"),
     // Set once every participant has a pair (right away in organizer mode; after the last pick otherwise).
     drawnAt: timestamp("drawn_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -67,6 +72,11 @@ export const participants = pgTable(
     // Anonymous messages read up to: thread with the person I drew / thread with the person who drew me.
     readToReceiverAt: timestamp("read_to_receiver_at", { withTimezone: true }),
     readFromGiverAt: timestamp("read_from_giver_at", { withTimezone: true }),
+    // the giver marked the gift for the person they drew as bought
+    giftBoughtAt: timestamp("gift_bought_at", { withTimezone: true }),
+    // co-organizer: a linked participant the organizer invited to help (same powers, except deleting the event
+    // and choosing co-organizers)
+    coOrganizer: boolean("co_organizer").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -125,6 +135,20 @@ export const messages = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("messages_thread_idx").on(t.giverId, t.createdAt)],
+);
+
+// Web push subscriptions: one per device/browser where the user turned notifications on.
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
 );
 
 export type Event = typeof events.$inferSelect;

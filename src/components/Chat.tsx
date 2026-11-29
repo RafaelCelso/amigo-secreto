@@ -1,11 +1,13 @@
 "use client";
 
+import { loading } from "@/lib/loading";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { getThreads, sendMessage, type Threads } from "@/app/actions";
 import type { Unread } from "@/lib/events";
 import { sounds } from "@/lib/sound";
 import { Badge } from "./Badge";
 import { BubbleTabs } from "./BubbleTabs";
+import { toast } from "@/lib/toast";
 
 export function Chat({
   eventId,
@@ -19,7 +21,6 @@ export function Chat({
   const [threads, setThreads] = useState<Threads | null>(null);
   const [which, setWhich] = useState<"receiver" | "giver">("receiver");
   const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -30,7 +31,7 @@ export function Chat({
       setThreads(t);
       onUnread?.(t.unread);
     } catch (e) {
-      setError((e as Error).message);
+      toast.error((e as Error).message || "Não consegui carregar os recados.");
     }
   }, [eventId, participantId, which, onUnread]);
 
@@ -102,11 +103,10 @@ export function Chat({
           const body = text.trim();
           if (!body) return;
           start(async () => {
-            setError(null);
             const res = await sendMessage(eventId, participantId, which, body);
             if (!res.ok) {
               sounds.error();
-              return setError(res.error);
+              return toast.error(res.error);
             }
             sounds.send();
             setText("");
@@ -125,15 +125,10 @@ export function Chat({
           placeholder="Escreva um recado…"
           className="input flex-1"
         />
-        <button type="submit" disabled={pending || !text.trim()} className="btn-primary">
+        <button type="submit" disabled={pending || !text.trim()} className="btn-primary" {...loading(pending)}>
           Enviar
         </button>
       </form>
-      {error && (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 font-bold text-danger">
-          {error}
-        </p>
-      )}
     </section>
   );
 }

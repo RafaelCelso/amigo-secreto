@@ -285,3 +285,36 @@ body::before {
 .scroll-game::-webkit-scrollbar-button {
   display: none;
 }
+
+/* Loading spinner: inline on buttons marked data-loading (before the label), or standalone as .spinner */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spinner,
+[data-loading]::before {
+  content: "";
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 9999px;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  vertical-align: -0.2em;
+  /* thin dark outline, like the button text, so a white ring still reads on yellow */
+  filter: drop-shadow(0 0 1px #1b1530);
+  animation: spin 0.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  [data-loading]::before {
+    animation-duration: 1.6s;
+  }
+}
+/* a busy button stays readable (not faded like a plain disabled one) */
+[data-loading]:disabled {
+  opacity: 0.85 !important;
+  cursor: progress;
+}

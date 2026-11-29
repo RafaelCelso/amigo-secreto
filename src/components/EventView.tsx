@@ -1,8 +1,9 @@
 "use client";
 
+import { loading } from "@/lib/loading";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getUnread } from "@/app/actions";
+import { getUnread, setGiftBought } from "@/app/actions";
 import { sounds } from "@/lib/sound";
 import type { CardData, Unread } from "@/lib/events";
 import { Badge } from "./Badge";
@@ -14,6 +15,7 @@ import { GiftCarousel, type Gift } from "./GiftCarousel";
 import { CardBack, GameCard } from "./GameCard";
 import { Chat } from "./Chat";
 import { PickCards } from "./PickCards";
+import { toast } from "@/lib/toast";
 
 /**
  * What the "Amigo" tab shows:
@@ -39,6 +41,7 @@ export function EventView({
   revealAt,
   revealAtLabel,
   receiver,
+  giftBought,
   unread: initialUnread,
 }: {
   unread: Unread;
@@ -50,6 +53,7 @@ export function EventView({
   revealAt: string | null;
   revealAtLabel: string | null;
   receiver: CardData | null;
+  giftBought: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("amigo");
   const [unread, setUnread] = useState(initialUnread);
@@ -100,6 +104,7 @@ export function EventView({
           revealAt={revealAt}
           revealAtLabel={revealAtLabel}
           receiver={receiver}
+          giftBought={giftBought}
         />
       )}
       {tab === "carta" && <CardEditor card={me} />}
@@ -122,6 +127,7 @@ function SecretFriend({
   revealAt,
   revealAtLabel,
   receiver,
+  giftBought,
 }: {
   eventId: string;
   participantId: string;
@@ -130,6 +136,7 @@ function SecretFriend({
   revealAt: string | null;
   revealAtLabel: string | null;
   receiver: CardData | null;
+  giftBought: boolean;
 }) {
   const [flipped, setFlipped] = useState(false);
   const [burst, setBurst] = useState(0); // bumps on every reveal to replay the spin/confetti
@@ -207,8 +214,39 @@ function SecretFriend({
           front={<GameCard card={receiver!} />}
         />
       </Floating>
+      <GiftBought eventId={eventId} participantId={participantId} initial={giftBought} />
       {flipped && <Tips card={receiver!} />}
     </section>
+  );
+}
+
+/** "Já comprei o presente" toggle: the organizer only sees how many bought, never who for whom. */
+function GiftBought({ eventId, participantId, initial }: { eventId: string; participantId: string; initial: boolean }) {
+  const [bought, setBought] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="flex w-full flex-col items-center gap-2">
+      <button
+        type="button"
+        aria-pressed={bought}
+        disabled={busy}
+        {...loading(busy)}
+        onClick={async () => {
+          const next = !bought;
+          setBusy(true);
+          setBought(next);
+          const res = await setGiftBought(eventId, participantId, next).catch(() => ({ ok: false as const, error: "Sem conexão. Tente novamente." }));
+          setBusy(false);
+          if (!res.ok) {
+            setBought(!next);
+            toast.error(res.error);
+          } else if (next) sounds.success();
+        }}
+        className={`w-full max-w-[330px] !min-h-14 ${bought ? "btn-ghost !border-green-400 !text-white" : "btn-accent !text-white [-webkit-text-stroke:2.5px_#000] [paint-order:stroke_fill] [text-shadow:0_2px_0_#000]"}`}
+      >
+        {bought ? "✅ Presente comprado! (toque para desfazer)" : "🛍️ Já comprei o presente"}
+      </button>
+    </div>
   );
 }
 

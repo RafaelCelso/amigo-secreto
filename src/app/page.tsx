@@ -8,6 +8,8 @@ import { getUser } from "@/lib/auth/server";
 import { eventStatus, listEventsForUser, peopleByEvent, splitActive } from "@/lib/events";
 import { Avatar } from "@/components/ParticipantList";
 import { formatDate } from "@/lib/format";
+import { vapidPublicKey } from "@/lib/push";
+import { NotificationPrompt } from "@/components/Notifications";
 
 export default async function Home() {
   const user = await getUser();
@@ -24,6 +26,8 @@ export default async function Home() {
         <h1 className="game-text text-4xl leading-tight">{user.name || "família"}! 👋</h1>
       </section>
 
+      <NotificationPrompt publicKey={vapidPublicKey()} />
+
       <div className="grid grid-cols-1 gap-3">
         <Link href="/eventos/novo" className="btn-primary w-full !min-h-14 !text-xl">
           ＋ Criar sorteio
@@ -39,7 +43,7 @@ export default async function Home() {
           </p>
         )}
         {active.map((e) => (
-          <EventRow key={e.id} e={e} owner={e.ownerUserId === user.id} people={people.get(e.id) ?? []} />
+          <EventRow key={e.id} e={e} people={people.get(e.id) ?? []} />
         ))}
       </section>
 
@@ -47,7 +51,7 @@ export default async function Home() {
         <section className="flex flex-col gap-3">
           <h2 className="game-text text-2xl text-on-bg-soft">Anteriores</h2>
           {past.map((e) => (
-            <EventRow key={e.id} e={e} owner={e.ownerUserId === user.id} people={people.get(e.id) ?? []} />
+            <EventRow key={e.id} e={e} people={people.get(e.id) ?? []} />
           ))}
         </section>
       )}
@@ -57,11 +61,9 @@ export default async function Home() {
 
 function EventRow({
   e,
-  owner,
   people,
 }: {
   e: Awaited<ReturnType<typeof listEventsForUser>>[number];
-  owner: boolean;
   people: { id: string; displayName: string; avatar: string | null }[];
 }) {
   const MAX = 5;
@@ -75,7 +77,8 @@ function EventRow({
         <span className="block truncate game-text text-xl">{e.name}</span>
         <span className="block text-sm text-ink-soft">
           {e.exchangeDate ? `Troca em ${formatDate(e.exchangeDate)}` : "Sem data de troca"}
-          {owner && " · Você organiza"}
+          {e.role === "owner" && " · Você organiza"}
+          {e.role === "co" && " · Você co-organiza"}
         </span>
         {people.length > 0 && (
           <span className="mt-2 flex items-center" aria-label={`${people.length} participantes`}>

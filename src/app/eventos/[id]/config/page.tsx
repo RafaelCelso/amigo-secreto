@@ -5,7 +5,7 @@ import { ConfigView } from "@/components/ConfigView";
 import { db } from "@/db";
 import { assignments, events, exclusions, participants } from "@/db/schema";
 import { requireUser } from "@/lib/auth/server";
-import { loadEventForUser } from "@/lib/events";
+import { isRevealed, loadEventForUser, revealTimeReached } from "@/lib/events";
 
 export const metadata = { title: "Organizar" };
 
@@ -15,7 +15,7 @@ export default async function ConfigPage({ params }: PageProps<"/eventos/[id]/co
   const loaded = await loadEventForUser(id, user.id);
   if (!loaded) notFound();
   if (!loaded.isOwner) redirect(`/eventos/${id}`);
-  const { event } = loaded;
+  const { event, isMainOwner } = loaded;
 
   const [people, ex, previous, picked] = await Promise.all([
     db
@@ -25,6 +25,8 @@ export default async function ConfigPage({ params }: PageProps<"/eventos/[id]/co
         nickname: participants.nickname,
         userId: participants.userId,
         guardianUserId: participants.guardianUserId,
+        giftBoughtAt: participants.giftBoughtAt,
+        coOrganizer: participants.coOrganizer,
       })
       .from(participants)
       .where(eq(participants.eventId, id))
@@ -44,6 +46,8 @@ export default async function ConfigPage({ params }: PageProps<"/eventos/[id]/co
     <AppShell back={`/eventos/${id}`} title="Organizar" userName={user.name}>
       <ConfigView
         me={user.id}
+        isMainOwner={isMainOwner}
+        ownerUserId={event.ownerUserId}
         event={{
           id: event.id,
           name: event.name,
@@ -57,6 +61,9 @@ export default async function ConfigPage({ params }: PageProps<"/eventos/[id]/co
           drawn: !!event.drawnAt,
           picking: !!event.pickOpenedAt,
           pickedCount: picked,
+          notBought: isRevealed(event) ? people.filter((p) => !p.giftBoughtAt).map((p) => p.nickname || p.displayName) : null,
+          revealReady: !!event.drawnAt && revealTimeReached(event),
+          liveRevealStartedAt: event.liveRevealStartedAt?.toISOString() ?? null,
         }}
         people={people.map((p) => ({
           id: p.id,
@@ -65,6 +72,7 @@ export default async function ConfigPage({ params }: PageProps<"/eventos/[id]/co
           linked: !!p.userId,
           userId: p.userId,
           guardianUserId: p.guardianUserId,
+          coOrganizer: p.coOrganizer,
         }))}
         exclusions={ex}
         previous={previous}

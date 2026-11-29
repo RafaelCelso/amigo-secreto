@@ -88,24 +88,30 @@ export async function loadEventForUser(eventId: string, userId: string) {
       ),
     )
     .orderBy(asc(participants.createdAt));
-  const isOwner = event.ownerUserId === userId;
+  /** the person who created the event */
+  const isMainOwner = event.ownerUserId === userId;
+  /** organizer or co-organizer: can manage the event */
+  const isOwner = isMainOwner || mine.some((m) => m.userId === userId && m.coOrganizer);
   if (!isOwner && mine.length === 0) return null;
   // The user's own participant first, then dependents.
   mine.sort((a, b) => Number(b.userId === userId) - Number(a.userId === userId));
-  return { event, isOwner, mine };
+  return { event, isOwner, isMainOwner, mine };
 }
 
 export async function listEventsForUser(userId: string) {
   const memberOf = await db
-    .selectDistinct({ eventId: participants.eventId })
+    .select({ eventId: participants.eventId, userId: participants.userId, coOrganizer: participants.coOrganizer })
     .from(participants)
     .where(or(eq(participants.userId, userId), eq(participants.guardianUserId, userId)));
-  const ids = memberOf.map((m) => m.eventId);
+  const ids = [...new Set(memberOf.map((m) => m.eventId))];
+  const coOrganized = new Set(memberOf.filter((m) => m.userId === userId && m.coOrganizer).map((m) => m.eventId));
   const rows = await db
     .select()
     .from(events)
     .where(ids.length ? or(eq(events.ownerUserId, userId), inArray(events.id, ids)) : eq(events.ownerUserId, userId));
-  return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return rows
+    .map((e) => ({ ...e, role: e.ownerUserId === userId ? "owner" : coOrganized.has(e.id) ? "co" : null }) as const)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
 /** Names and photos of everyone in each event (for the avatar stacks on the home page). */

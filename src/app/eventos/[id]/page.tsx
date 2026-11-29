@@ -90,6 +90,12 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
         )}
       </section>
 
+      {event.liveRevealStartedAt && (
+        <p role="status" className="rounded-2xl border-[3px] border-[#1b1530] bg-yellow p-3 text-center font-bold text-ink shadow-[0_3px_0_#1b1530]">
+          🎬 A revelação ao vivo começou em {formatDateTime(event.liveRevealStartedAt)}!
+        </p>
+      )}
+
       {mine.length > 1 && (
         <nav aria-label="Ver como" className="scroll-game flex gap-2 overflow-x-auto px-0.5 pb-3 pt-0.5">
           {mine.map((m) => (
@@ -150,6 +156,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
           revealAt={event.revealAt?.toISOString() ?? null}
           revealAtLabel={event.revealAt ? formatDateTime(event.revealAt) : null}
           receiver={receiver}
+          giftBought={!!current.giftBoughtAt}
         />
       )}
     </AppShell>

@@ -1,12 +1,14 @@
 "use client";
 
+import { loading } from "@/lib/loading";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { renameMyCards } from "@/app/actions";
 import { authClient } from "@/lib/auth/client";
+import { disablePush } from "@/lib/pushClient";
 import { initials } from "./GameCard";
-
-type Msg = { ok: boolean; text: string } | null;
+import { NotificationSettings } from "./Notifications";
+import { toast } from "@/lib/toast";
 
 const MESSAGES: Record<string, string> = {
   INVALID_PASSWORD: "A senha atual está incorreta.",
@@ -37,7 +39,7 @@ async function call<T extends { error?: unknown }>(p: Promise<T>): Promise<strin
   }
 }
 
-export function ProfileView({ name, email }: { name: string; email: string }) {
+export function ProfileView({ name, email, pushKey }: { name: string; email: string; pushKey: string | null }) {
   return (
     <div className="flex flex-col gap-5">
       <section className="panel flex items-center gap-4">
@@ -51,6 +53,7 @@ export function ProfileView({ name, email }: { name: string; email: string }) {
       </section>
       <NameForm name={name} />
       <PasswordForm email={email} />
+      <NotificationSettings publicKey={pushKey} />
       <Devices />
       <SignOut />
     </div>
@@ -67,21 +70,11 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function Status({ msg }: { msg: Msg }) {
-  if (!msg) return null;
-  return (
-    <p role={msg.ok ? "status" : "alert"} className={`rounded-xl px-4 py-3 font-bold ${msg.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-danger"}`}>
-      {msg.text}
-    </p>
-  );
-}
-
 function NameForm({ name }: { name: string }) {
   const router = useRouter();
   const [value, setValue] = useState(name);
   const [cards, setCards] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
   const trimmed = value.trim();
 
   return (
@@ -90,17 +83,18 @@ function NameForm({ name }: { name: string }) {
         className="flex flex-col gap-3"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!trimmed) return setMsg({ ok: false, text: "Informe o seu nome." });
+          if (!trimmed) return toast.error("Informe o seu nome.");
           setBusy(true);
-          setMsg(null);
           const err = await call(authClient.updateUser({ name: trimmed }));
+          let cardsError: string | null = null;
           if (!err && cards) {
             const r = await renameMyCards(trimmed);
-            if (!r.ok) setMsg({ ok: false, text: r.error });
+            if (!r.ok) cardsError = r.error;
           }
           setBusy(false);
-          if (err) return setMsg({ ok: false, text: err });
-          setMsg((m) => m ?? { ok: true, text: "Nome atualizado! ✨" });
+          if (err) return toast.error(err);
+          if (cardsError) toast.error(cardsError);
+          else toast.success("Nome atualizado! ✨");
           router.refresh();
         }}
       >
@@ -119,8 +113,7 @@ function NameForm({ name }: { name: string }) {
           <input type="checkbox" checked={cards} onChange={(e) => setCards(e.target.checked)} className="size-5 accent-[#2fa8ff]" />
           Usar este nome nas minhas cartas dos sorteios
         </label>
-        <Status msg={msg} />
-        <button type="submit" className="btn-accent w-full" disabled={busy || !trimmed || (trimmed === name && !cards)}>
+        <button type="submit" className="btn-accent w-full" disabled={busy || !trimmed || (trimmed === name && !cards)} {...loading(busy)}>
           {busy ? "Salvando…" : "Salvar nome"}
         </button>
       </form>
@@ -131,7 +124,6 @@ function NameForm({ name }: { name: string }) {
 function PasswordForm({ email }: { email: string }) {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
   const [others, setOthers] = useState(true);
 
   return (
@@ -145,17 +137,16 @@ function PasswordForm({ email }: { email: string }) {
           const currentPassword = String(fd.get("current") ?? "");
           const newPassword = String(fd.get("new") ?? "");
           const confirm = String(fd.get("confirm") ?? "");
-          if (!currentPassword) return setMsg({ ok: false, text: "Digite a senha atual." });
-          if (newPassword.length < 8) return setMsg({ ok: false, text: MESSAGES.PASSWORD_TOO_SHORT });
-          if (newPassword !== confirm) return setMsg({ ok: false, text: "A confirmação não é igual à nova senha." });
-          if (newPassword === currentPassword) return setMsg({ ok: false, text: "A nova senha é igual à atual." });
+          if (!currentPassword) return toast.error("Digite a senha atual.");
+          if (newPassword.length < 8) return toast.error(MESSAGES.PASSWORD_TOO_SHORT);
+          if (newPassword !== confirm) return toast.error("A confirmação não é igual à nova senha.");
+          if (newPassword === currentPassword) return toast.error("A nova senha é igual à atual.");
           setBusy(true);
-          setMsg(null);
           const err = await call(authClient.changePassword({ currentPassword, newPassword, revokeOtherSessions: others }));
           setBusy(false);
-          if (err) return setMsg({ ok: false, text: err });
+          if (err) return toast.error(err);
           form.reset();
-          setMsg({ ok: true, text: others ? "Senha trocada! Os outros aparelhos foram desconectados." : "Senha trocada! 🔒" });
+          toast.success(others ? "Senha trocada! Os outros aparelhos foram desconectados." : "Senha trocada! 🔒");
         }}
       >
         {/* lets password managers attach the new password to the right account */}
@@ -171,8 +162,7 @@ function PasswordForm({ email }: { email: string }) {
           <input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} className="size-5 accent-[#2fa8ff]" />
           Desconectar os outros aparelhos
         </label>
-        <Status msg={msg} />
-        <button type="submit" className="btn-accent w-full" disabled={busy}>
+        <button type="submit" className="btn-accent w-full" disabled={busy} {...loading(busy)}>
           {busy ? "Trocando…" : "Trocar senha"}
         </button>
       </form>
@@ -192,7 +182,6 @@ function PasswordInput({ name, label, autoComplete, show }: { name: string; labe
 function Devices() {
   const [count, setCount] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
 
   const [version, setVersion] = useState(0); // bump to reload the count
 
@@ -217,17 +206,17 @@ function Devices() {
             ? "📱 Só este aparelho está conectado."
             : `📱 Este aparelho e mais ${others} ${others === 1 ? "outro" : "outros"}.`}
       </p>
-      <Status msg={msg} />
       <button
         type="button"
         className="btn-neutral w-full"
         disabled={busy || !others}
+        {...loading(busy)}
         onClick={async () => {
           setBusy(true);
-          setMsg(null);
           const err = await call(authClient.revokeOtherSessions());
           setBusy(false);
-          setMsg(err ? { ok: false, text: err } : { ok: true, text: "Os outros aparelhos foram desconectados." });
+          if (err) toast.error(err);
+          else toast.success("Os outros aparelhos foram desconectados.");
           setVersion((v) => v + 1);
         }}
       >
@@ -245,8 +234,11 @@ function SignOut() {
       type="button"
       className="btn-ghost w-full !border-danger/60 !text-pink"
       disabled={busy}
+      {...loading(busy)}
       onClick={async () => {
         setBusy(true);
+        // this device stops getting the account's notifications
+        await disablePush().catch(() => {});
         await authClient.signOut().catch(() => {});
         router.replace("/");
         router.refresh();

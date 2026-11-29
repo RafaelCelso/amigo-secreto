@@ -1,9 +1,11 @@
 "use client";
 
+import { loading } from "@/lib/loading";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "@/lib/auth/client";
+import { toast } from "@/lib/toast";
 
 function safeRedirect(to: string | null) {
   if (!to || !to.startsWith("/") || to.startsWith("//") || to.startsWith("/\\")) return "/";
@@ -22,7 +24,6 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const router = useRouter();
   const params = useSearchParams();
   const redirectTo = safeRedirect(params.get("redirectTo"));
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showPass, setShowPass] = useState(false);
 
@@ -33,14 +34,13 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     const password = String(fd.get("password") ?? "");
     const name = String(fd.get("name") ?? "").trim();
     setBusy(true);
-    setError(null);
     try {
       const { error } =
         mode === "sign-up"
           ? await authClient.signUp.email({ email, password, name })
           : await authClient.signIn.email({ email, password });
       if (error) {
-        setError(MESSAGES[error.code ?? ""] ?? error.message ?? "Não foi possível continuar.");
+        toast.error(MESSAGES[error.code ?? ""] ?? error.message ?? "Não foi possível continuar.");
         setBusy(false);
         return;
       }
@@ -51,11 +51,11 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       const err = e as { status?: number; error?: { code?: string; status?: number }; code?: string };
       const code = err.error?.code ?? err.code ?? "";
       const status = err.error?.status ?? err.status;
-      if (MESSAGES[code]) setError(MESSAGES[code]);
-      else if (status === 401) setError(MESSAGES.INVALID_EMAIL_OR_PASSWORD);
-      else if (status === 429) setError("Muitas tentativas. Aguarde um pouco e tente de novo.");
-      else if (status && status < 500) setError("Confira os dados e tente novamente.");
-      else setError("Sem conexão. Tente novamente.");
+      if (MESSAGES[code]) toast.error(MESSAGES[code]);
+      else if (status === 401) toast.error(MESSAGES.INVALID_EMAIL_OR_PASSWORD);
+      else if (status === 429) toast.error("Muitas tentativas. Aguarde um pouco e tente de novo.");
+      else if (status && status < 500) toast.error("Confira os dados e tente novamente.");
+      else toast.error("Sem conexão. Tente novamente.");
       setBusy(false);
     }
   }
@@ -98,12 +98,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
         </div>
         {mode === "sign-up" && <span className="text-sm text-ink-soft">Mínimo de 8 caracteres.</span>}
       </label>
-      {error && (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 font-bold text-danger">
-          {error}
-        </p>
-      )}
-      <button type="submit" disabled={busy} className="btn-primary w-full">
+      <button type="submit" disabled={busy} className="btn-primary w-full" {...loading(busy)}>
         {busy ? "Aguarde…" : mode === "sign-in" ? "Entrar" : "Criar minha conta"}
       </button>
       <p className="text-center text-ink-soft">

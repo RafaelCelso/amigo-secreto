@@ -1,5 +1,7 @@
 // Minimal service worker: cache static assets, network-first for pages (never caches API/auth/actions).
-const CACHE = "amigo-secreto-v2";
+const CACHE = "amigo-secreto-v3";
+// in local development nothing is cached (the SW only runs there for testing notifications)
+const DEV = self.location.hostname === "localhost" || self.location.hostname === "127.0.0.1";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
@@ -13,7 +15,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
+  if (DEV || req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
@@ -46,4 +48,39 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// Push notifications (sent by the server with web-push; payload: { title, body, url, tag })
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Amigo Secreto", {
+      body: data.body || "",
+      icon: "/icons/192",
+      tag: data.tag,
+      renotify: !!data.tag,
+      lang: "pt-BR",
+      data: { url: data.url || "/" },
+    }),
+  );
+});
+
+// Tapping a notification opens its page (reusing an open app window when there is one).
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const same = list.find((c) => c.url === url);
+      if (same) return same.focus();
+      const any = list.find((c) => "navigate" in c);
+      if (any) return any.navigate(url).then((c) => (c || any).focus());
+      return self.clients.openWindow(url);
+    }),
+  );
 });

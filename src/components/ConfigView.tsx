@@ -1,5 +1,8 @@
 "use client";
 
+import { Spinner } from "./Spinner";
+import { loading } from "@/lib/loading";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 import {
@@ -11,6 +14,7 @@ import {
   removeParticipant,
   resetDraw,
   runDraw,
+  setCoOrganizer,
   setGuardian,
   updateEventSettings,
   type ActionResult,
@@ -21,6 +25,7 @@ import { BubbleTabs, type TabItem } from "./BubbleTabs";
 import { DateField } from "./DateField";
 import { DrawModeFields } from "./DrawModeFields";
 import { RevealFields } from "./RevealFields";
+import { toast } from "@/lib/toast";
 
 type Person = {
   id: string;
@@ -29,6 +34,7 @@ type Person = {
   linked: boolean;
   userId: string | null;
   guardianUserId: string | null;
+  coOrganizer: boolean;
 };
 
 type EventInfo = {
@@ -46,16 +52,26 @@ type EventInfo = {
   picking: boolean;
   /** participants mode: how many already picked their card */
   pickedCount: number;
+  /** names of the people who haven't marked "já comprei" yet (once the pairs are revealed) */
+  notBought: string[] | null;
+  /** the reveal time came, so the live reveal can be run */
+  revealReady: boolean;
+  liveRevealStartedAt: string | null;
 };
 
 export function ConfigView({
   me,
+  isMainOwner,
+  ownerUserId,
   event,
   people,
   exclusions,
   previous,
 }: {
   me: string;
+  /** created the event (co-organizers can't delete it or pick co-organizers) */
+  isMainOwner: boolean;
+  ownerUserId: string;
   event: EventInfo;
   people: Person[];
   exclusions: { giverId: string; receiverId: string }[];
@@ -63,8 +79,9 @@ export function ConfigView({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // which button started the running action, so only that one spins
+  const [running, setRunning] = useState<string | null>(null);
+  const busy = (key: string) => pending && running === key;
   const [confirm, setConfirm] = useState<null | "draw" | "open" | "reset" | "delete">(null);
   const [tab, setTab] = useState<ConfigTab>("sorteio");
 
@@ -83,20 +100,20 @@ export function ConfigView({
   );
   const problem = describeFeasibility(feasibility, nameOf);
 
-  const act = (fn: () => Promise<ActionResult>, ok?: string, fanfare = false) =>
+  const act = (fn: () => Promise<ActionResult>, ok?: string, fanfare = false, key: string | null = null) => {
+    setRunning(key);
     start(async () => {
-      setError(null);
-      setNotice(null);
       const res = await fn();
       if (!res.ok) {
         sounds.error();
-        setError(res.error);
+        toast.error(res.error);
       } else {
-        if (ok) setNotice(ok);
+        if (ok) toast.success(ok);
         if (fanfare) sounds.success();
         router.refresh();
       }
     });
+  };
 
   // Group symmetric exclusions as "A ↔ B".
   const pairs = useMemo(() => {
@@ -119,15 +136,6 @@ export function ConfigView({
   return (
     <div className="flex flex-col gap-5">
       <InviteCard code={event.inviteCode} name={event.name} />
-
-      {(error || notice) && (
-        <p
-          role={error ? "alert" : "status"}
-          className={`rounded-2xl px-4 py-3 font-bold ${error ? "bg-red-50 text-danger" : "bg-green-50 text-green-800"}`}
-        >
-          {error ?? notice}
-        </p>
-      )}
 
       <BubbleTabs
         tabs={
@@ -172,7 +180,15 @@ export function ConfigView({
                 Ninguém (nem você) consegue ver quem tirou quem. Cada um vê apenas a própria carta.
               </p>
             )}
-            <button type="button" className="btn-danger w-full" disabled={pending} onClick={() => setConfirm("reset")}>
+            {event.drawn && event.notBought && <GiftProgress total={people.length} notBought={event.notBought} />}
+            {event.drawn && <LiveRevealLink eventId={event.id} ready={event.revealReady} startedAt={event.liveRevealStartedAt} />}
+            <button
+              type="button"
+              className="btn-danger w-full"
+              disabled={pending}
+              {...loading(busy("reset"))}
+              onClick={() => setConfirm("reset")}
+            >
               Refazer sorteio
             </button>
           </>
@@ -192,6 +208,7 @@ export function ConfigView({
               type="button"
               className="btn-primary w-full !min-h-14 !text-xl"
               disabled={pending || !!problem}
+              {...loading(busy("draw"))}
               onClick={() => setConfirm(byParticipants ? "open" : "draw")}
             >
               {byParticipants ? "🃏 Liberar as cartas" : "🎲 Realizar sorteio"}
@@ -225,19 +242,48 @@ export function ConfigView({
                         ? `👤 Dependente · gerenciado por ${guardianName(p.guardianUserId)}`
                         : "⏳ Ainda não entrou com o código"}
                   </span>
+                  {(p.userId === ownerUserId || p.coOrganizer) && (
+                    <span className="mt-1 block">
+                      <span className="chip bg-yellow text-ink">
+                        {p.userId === ownerUserId ? "👑 Organizador" : "⭐ Co-organizador"}
+                      </span>
+                    </span>
+                  )}
                 </span>
                 {!locked && (
                   <button
                     type="button"
                     aria-label={`Remover ${p.displayName}`}
                     disabled={pending}
-                    onClick={() => act(() => removeParticipant(event.id, p.id))}
+                    aria-busy={busy(`rm-${p.id}`)}
+                    onClick={() => act(() => removeParticipant(event.id, p.id), undefined, false, `rm-${p.id}`)}
                     className="grid size-11 shrink-0 place-items-center rounded-xl bg-white text-xl text-danger"
                   >
-                    🗑
+                    {busy(`rm-${p.id}`) ? <Spinner /> : "🗑"}
                   </button>
                 )}
               </div>
+              {isMainOwner && p.linked && p.userId !== me && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  aria-pressed={p.coOrganizer}
+                  {...loading(busy(`co-${p.id}`))}
+                  onClick={() =>
+                    act(
+                      () => setCoOrganizer(event.id, p.id, !p.coOrganizer),
+                      p.coOrganizer
+                        ? `${p.displayName} não é mais co-organizador.`
+                        : `${p.displayName} agora é co-organizador! ⭐`,
+                      false,
+                      `co-${p.id}`,
+                    )
+                  }
+                  className="self-start rounded-xl border-2 border-slate-300 bg-white px-3 py-2 text-sm font-bold"
+                >
+                  {p.coOrganizer ? "Tirar de co-organizador" : "⭐ Tornar co-organizador"}
+                </button>
+              )}
               {!p.linked && (
                 <label className="flex items-center gap-2 text-sm">
                   <span className="font-bold text-ink-soft">Responsável:</span>
@@ -262,7 +308,15 @@ export function ConfigView({
             </li>
           ))}
         </ul>
-        {!locked && <AddPerson eventId={event.id} members={members.filter((m) => m.userId !== me)} act={act} pending={pending} />}
+        <p className="rounded-xl bg-surface-2 p-3 text-sm text-ink-soft">
+          ⭐ <b className="text-ink">Co-organizador</b>: alguém que ajuda você a cuidar do sorteio (participantes, regras,
+          sorteio e revelação), mas não pode excluir o evento.{" "}
+          {isMainOwner
+            ? "Para convidar, mande o código para a pessoa entrar no app e toque em “Tornar co-organizador” ao lado do nome dela."
+            : "Só quem criou o evento escolhe os co-organizadores."}{" "}
+          Ninguém (nem os organizadores) vê quem tirou quem.
+        </p>
+        {!locked && <AddPerson eventId={event.id} members={members.filter((m) => m.userId !== me)} act={act} pending={pending} busy={busy("add-person")} />}
       </Section>
       </Panel>
 
@@ -285,23 +339,29 @@ export function ConfigView({
                     type="button"
                     aria-label="Remover regra"
                     disabled={pending}
+                    aria-busy={busy(`rule-${x.a}-${x.b}`)}
                     onClick={() =>
-                      act(async () => {
-                        const r = await removeExclusion(event.id, x.a, x.b);
-                        if (r.ok && x.both) return removeExclusion(event.id, x.b, x.a);
-                        return r;
-                      })
+                      act(
+                        async () => {
+                          const r = await removeExclusion(event.id, x.a, x.b);
+                          if (r.ok && x.both) return removeExclusion(event.id, x.b, x.a);
+                          return r;
+                        },
+                        undefined,
+                        false,
+                        `rule-${x.a}-${x.b}`,
+                      )
                     }
                     className="grid size-11 shrink-0 place-items-center rounded-xl bg-white text-xl text-danger"
                   >
-                    🗑
+                    {busy(`rule-${x.a}-${x.b}`) ? <Spinner /> : "🗑"}
                   </button>
                 )}
               </li>
             ))}
           </ul>
         )}
-        {!locked && people.length >= 2 && <AddRule eventId={event.id} people={people} act={act} pending={pending} />}
+        {!locked && people.length >= 2 && <AddRule eventId={event.id} people={people} act={act} pending={pending} busy={busy("add-rule")} />}
       </Section>
       </Panel>
 
@@ -313,7 +373,7 @@ export function ConfigView({
           onSubmit={(e) => {
             e.preventDefault();
             const fd = new FormData(e.currentTarget);
-            act(() => updateEventSettings(event.id, fd), "Configurações salvas.");
+            act(() => updateEventSettings(event.id, fd), "Configurações salvas.", false, "settings");
           }}
         >
           <label className="field">
@@ -341,14 +401,22 @@ export function ConfigView({
               <span className="text-sm text-ink-soft">Aplicado em segredo na hora do sorteio.</span>
             </label>
           )}
-          <button type="submit" className="btn-accent w-full" disabled={pending}>
+          <button type="submit" className="btn-accent w-full" disabled={pending} {...loading(busy("settings"))}>
             Salvar configurações
           </button>
         </form>
       </Section>
-      <button type="button" className="btn-ghost w-full !border-danger/60 !text-pink" onClick={() => setConfirm("delete")}>
-        Excluir evento
-      </button>
+      {isMainOwner && (
+        <button
+          type="button"
+          className="btn-ghost w-full !border-danger/60 !text-pink"
+          disabled={pending}
+          {...loading(busy("delete"))}
+          onClick={() => setConfirm("delete")}
+        >
+          Excluir evento
+        </button>
+      )}
       </Panel>
 
       {confirm && (
@@ -397,11 +465,14 @@ export function ConfigView({
               onClick={() => {
                 const c = confirm;
                 setConfirm(null);
-                if (c === "draw") act(() => runDraw(event.id), "Sorteio feito! 🎉 Avise a família para olhar suas cartas.", true);
+                if (c === "draw") act(() => runDraw(event.id), "Sorteio feito! 🎉 Avise a família para olhar suas cartas.", true, "draw");
                 if (c === "open")
-                  act(() => openPicking(event.id), "Cartas liberadas! 🃏 Avise a família para escolher a sua.", true);
-                if (c === "reset") act(() => resetDraw(event.id), "Sorteio desfeito. Ajuste o que precisar e sorteie de novo.");
-                if (c === "delete") start(() => deleteEvent(event.id));
+                  act(() => openPicking(event.id), "Cartas liberadas! 🃏 Avise a família para escolher a sua.", true, "draw");
+                if (c === "reset") act(() => resetDraw(event.id), "Sorteio desfeito. Ajuste o que precisar e sorteie de novo.", false, "reset");
+                if (c === "delete") {
+                  setRunning("delete");
+                  start(() => deleteEvent(event.id));
+                }
               }}
             >
               {confirm === "draw" ? "Sortear!" : confirm === "open" ? "Liberar!" : confirm === "reset" ? "Refazer" : "Excluir"}
@@ -416,6 +487,45 @@ export function ConfigView({
 type ConfigTab = "sorteio" | "pessoas" | "regras" | "ajustes";
 
 /** Small count chip on a tab corner (hidden when zero). */
+function GiftProgress({ total, notBought }: { total: number; notBought: string[] }) {
+  const bought = total - notBought.length;
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border-2 border-surface-2 p-3">
+      <p className="text-lg font-bold">
+        🛍️ {bought} de {total} já {bought === 1 ? "comprou" : "compraram"} o presente
+      </p>
+      <div aria-hidden className="h-3 overflow-hidden rounded-full bg-surface-2">
+        <div className="h-full rounded-full bg-ok transition-[width]" style={{ width: `${(bought / Math.max(1, total)) * 100}%` }} />
+      </div>
+      {notBought.length > 0 ? (
+        <p className="text-sm text-ink-soft">
+          Ainda não marcaram: <span className="font-bold text-ink">{notBought.join(", ")}</span>. Você não vê para quem é cada presente.
+        </p>
+      ) : (
+        <p className="font-bold text-green-800">🎉 Todo mundo já comprou!</p>
+      )}
+    </div>
+  );
+}
+
+function LiveRevealLink({ eventId, ready, startedAt }: { eventId: string; ready: boolean; startedAt: string | null }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border-2 border-surface-2 p-3">
+      <p className="text-lg font-bold">🎬 Revelação ao vivo</p>
+      <p className="text-sm text-ink-soft">
+        No dia da troca, mostre na TV ou no celular: o app chama a vez de cada um e vira a carta de quem ele tirou.
+      </p>
+      {ready ? (
+        <Link href={`/eventos/${eventId}/revelacao`} className="btn-primary w-full">
+          {startedAt ? "Abrir a revelação de novo" : "Começar a revelação"}
+        </Link>
+      ) : (
+        <p className="rounded-xl bg-surface-2 p-2 text-sm font-bold">Disponível depois que as cartas forem reveladas.</p>
+      )}
+    </div>
+  );
+}
+
 function Count({ n, label }: { n: number; label: string }) {
   if (n <= 0) return null;
   return (
@@ -509,11 +619,13 @@ function AddPerson({
   members,
   act,
   pending,
+  busy,
 }: {
   eventId: string;
   members: Person[];
-  act: (fn: () => Promise<ActionResult>, ok?: string) => void;
+  act: (fn: () => Promise<ActionResult>, ok?: string, fanfare?: boolean, key?: string) => void;
   pending: boolean;
+  busy: boolean;
 }) {
   const [name, setName] = useState("");
   const [nickname, setNickname] = useState("");
@@ -532,7 +644,7 @@ function AddPerson({
             setGuardianValue("me");
           }
           return r;
-        });
+        }, undefined, false, "add-person");
       }}
     >
       <p className="font-bold">Adicionar quem não tem celular</p>
@@ -557,7 +669,7 @@ function AddPerson({
           ))}
         </select>
       </label>
-      <button type="submit" disabled={pending || !name.trim()} className="btn-accent w-full">
+      <button type="submit" disabled={pending || !name.trim()} className="btn-accent w-full" {...loading(busy)}>
         ＋ Adicionar
       </button>
     </form>
@@ -569,11 +681,13 @@ function AddRule({
   people,
   act,
   pending,
+  busy,
 }: {
   eventId: string;
   people: Person[];
-  act: (fn: () => Promise<ActionResult>, ok?: string) => void;
+  act: (fn: () => Promise<ActionResult>, ok?: string, fanfare?: boolean, key?: string) => void;
   pending: boolean;
+  busy: boolean;
 }) {
   const [a, setA] = useState("");
   const [b, setB] = useState("");
@@ -591,7 +705,7 @@ function AddRule({
             setB("");
           }
           return r;
-        });
+        }, undefined, false, "add-rule");
       }}
     >
       <p className="font-bold">Adicionar bloqueio</p>
@@ -618,7 +732,7 @@ function AddRule({
         <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} className="size-6 accent-[#1286a0]" />
         Nos dois sentidos (ex.: casal)
       </label>
-      <button type="submit" disabled={pending || !a || !b} className="btn-accent w-full">
+      <button type="submit" disabled={pending || !a || !b} className="btn-accent w-full" {...loading(busy)}>
         ＋ Adicionar regra
       </button>
     </form>

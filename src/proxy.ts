@@ -8,7 +8,8 @@ export default auth.middleware({
 
 export const config = {
   // Static files (incl. public/*.svg|png…) skip auth so the logged-out landing can load them.
+  // /api/cron/* is called by Vercel Cron and checks its own secret.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|icons/|icon|apple-icon|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|api/cron/|icons/|icon|apple-icon|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico)$).*)",
   ],
 };

@@ -1,9 +1,11 @@
 "use client";
 
+import { Spinner } from "./Spinner";
 import { useEffect, useRef, useState } from "react";
 import { fetchLinkImage, uploadWishImage } from "@/app/actions";
 import { resizeImage, WISH_IMAGE_SIZE } from "@/lib/resizeImage";
 import { MAX_LINK_CHARS, safeLink, type WishItem } from "@/lib/wish";
+import { toast } from "@/lib/toast";
 
 /** Whether a typed link is filled in but not usable. */
 export const badLink = (link: string | null) => !!link?.trim() && !safeLink(link);
@@ -34,7 +36,6 @@ export function WishFields({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<null | "photo" | "link">(null);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   // photo that came from the link: replaced if the link changes (a photo the user picked never is)
   const autoImage = useRef<{ link: string; image: string } | null>(null);
   const lastTried = useRef<string | null>(null);
@@ -43,7 +44,6 @@ export function WishFields({
   async function run(kind: "photo" | "link", job: () => Promise<void>) {
     setBusy(kind);
     onBusy(true);
-    setNote(null);
     try {
       await job();
     } finally {
@@ -65,7 +65,7 @@ export function WishFields({
         autoImage.current = null;
         onChange({ image });
       } catch (e) {
-        setNote({ ok: false, text: (e as Error).message || "Não consegui ler essa imagem." });
+        toast.error((e as Error).message || "Não consegui ler essa imagem.");
       }
     });
 
@@ -79,15 +79,15 @@ export function WishFields({
       try {
         const res = await fetchLinkImage(participantId, href);
         if (!res.ok) {
-          setNote({ ok: false, text: res.error });
+          toast.error(res.error);
           return;
         }
         const image = await store(await (await fetch(res.dataUrl)).blob());
         autoImage.current = { link: href, image };
         onChange({ image, link: href });
-        setNote({ ok: true, text: "Foto do produto encontrada pelo link ✨" });
+        toast.success("Foto do produto encontrada pelo link ✨");
       } catch {
-        setNote({ ok: false, text: "Não consegui pegar a foto desse link. Você pode adicionar uma manualmente." });
+        toast.error("Não consegui pegar a foto desse link. Você pode adicionar uma manualmente.");
       }
     });
   }
@@ -121,7 +121,7 @@ export function WishFields({
           onClick={() => fileRef.current?.click()}
           className="min-h-12 shrink-0 rounded-xl border-2 border-slate-300 bg-surface px-3 text-xl disabled:opacity-50"
         >
-          {busy === "photo" ? "⏳" : "📷"}
+          {busy === "photo" ? <Spinner /> : "📷"}
         </button>
         {onRemove && (
           <button
@@ -158,13 +158,8 @@ export function WishFields({
         {invalid && <span className="text-sm font-bold text-danger">Link inválido. Ex.: https://loja.com/produto</span>}
       </label>
       {busy === "link" && (
-        <p role="status" className="text-sm font-bold text-ink-soft">
-          ⏳ Buscando a foto do produto…
-        </p>
-      )}
-      {note && (
-        <p role="status" className={`text-sm font-bold ${note.ok ? "text-green-800" : "text-danger"}`}>
-          {note.text}
+        <p role="status" className="flex items-center gap-2 text-sm font-bold text-ink-soft">
+          <Spinner /> Buscando a foto do produto…
         </p>
       )}
       {value.image && (
