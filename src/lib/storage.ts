@@ -1,5 +1,6 @@
 import "server-only";
 import { AwsClient } from "aws4fetch";
+import { UserError } from "@/lib/errors";
 
 /**
  * Image storage on Cloudflare R2 (S3-compatible API).
@@ -42,7 +43,7 @@ export const isStoredImage = (stored: string, folder: ImageFolder) =>
 /** Uploads an image data URL (data:image/...;base64,...) and returns the app path to store. */
 export async function uploadDataUrl(dataUrl: string, folder: ImageFolder = "avatars"): Promise<string> {
   const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
-  if (!m) throw new Error("Imagem inválida");
+  if (!m) throw new UserError("Imagem inválida");
   const [, type, b64] = m;
   const key = `${folder}/${crypto.randomUUID()}.${EXT[type]}`;
   const body = Buffer.from(b64, "base64");

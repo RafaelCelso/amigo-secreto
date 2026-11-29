@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -16,6 +16,7 @@ import { notifyCardsReleased, notifyDrawDone, notifyNewMessage } from "@/lib/not
 import { deleteImage, isStoredImage, uploadDataUrl } from "@/lib/storage";
 import { MAX_WISH_ITEMS, safeLink, toWishItems, type WishItem } from "@/lib/wish";
 import { revealOrder } from "@/lib/revealOrder";
+import { publicMessage, UserError } from "@/lib/errors";
 import {
   allPairs,
   assignmentContext,
@@ -38,7 +39,7 @@ const fail = (error: string): ActionResult => ({ ok: false, error });
 
 async function user(): Promise<SessionUser> {
   const u = await getUser();
-  if (!u) throw new Error("Não autenticado");
+  if (!u) throw new UserError("Não autenticado");
   return u;
 }
 
@@ -58,14 +59,14 @@ const parseDate = (v: string | null) => {
 async function ownerEvent(eventId: string) {
   const u = await user();
   const loaded = await loadEventForUser(eventId, u.id);
-  if (!loaded || !loaded.isOwner) throw new Error("Apenas o organizador pode fazer isso.");
+  if (!loaded || !loaded.isOwner) throw new UserError("Apenas o organizador pode fazer isso.");
   return { u, ...loaded };
 }
 
 /** Only the person who created the event (not co-organizers). */
 async function mainOwnerEvent(eventId: string) {
   const res = await ownerEvent(eventId);
-  if (!res.isMainOwner) throw new Error("Apenas quem criou o evento pode fazer isso.");
+  if (!res.isMainOwner) throw new UserError("Apenas quem criou o evento pode fazer isso.");
   return res;
 }
 
@@ -74,7 +75,7 @@ async function mainOwnerEvent(eventId: string) {
 export async function createEvent(formData: FormData) {
   const u = await user();
   const name = clean(formData.get("name"), 80);
-  if (!name) throw new Error("Dê um nome ao evento");
+  if (!name) throw new UserError("Dê um nome ao evento");
   const revealMode = formData.get("revealMode") === "scheduled" ? "scheduled" : "immediate";
   const revealAt = revealMode === "scheduled" ? parseDate(clean(formData.get("revealAt"))) : null;
 
@@ -142,7 +143,7 @@ export async function updateEventSettings(eventId: string, formData: FormData): 
     revalidatePath(`/eventos/${eventId}`, "layout");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -185,7 +186,7 @@ export async function addParticipant(
     revalidatePath(`/eventos/${eventId}`, "layout");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -199,7 +200,7 @@ export async function removeParticipant(eventId: string, participantId: string):
     revalidatePath(`/eventos/${eventId}`, "layout");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -219,7 +220,7 @@ export async function setCoOrganizer(eventId: string, participantId: string, on:
     revalidatePath("/");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -246,7 +247,7 @@ export async function setGuardian(eventId: string, participantId: string, guardi
     revalidatePath(`/eventos/${eventId}`, "layout");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -339,7 +340,7 @@ export async function updateCard(
     revalidatePath(`/eventos/${p.eventId}`, "layout");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -356,7 +357,7 @@ export async function uploadWishImage(
       return { ok: false, error: "Imagem inválida ou muito grande" };
     return { ok: true, path: await uploadDataUrl(dataUrl, "wishes") };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return { ok: false, error: publicMessage(e) };
   }
 }
 
@@ -377,7 +378,7 @@ export async function fetchLinkImage(
     const dataUrl = await productImageDataUrl(href).catch(() => null);
     return dataUrl ? { ok: true, dataUrl } : { ok: false, error: "Não encontrei a foto do produto nesse link." };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return { ok: false, error: publicMessage(e) };
   }
 }
 
@@ -391,7 +392,7 @@ export async function renameMyCards(name: string): Promise<ActionResult> {
     revalidatePath("/", "layout");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -420,7 +421,7 @@ export async function addExclusion(
     revalidatePath(`/eventos/${eventId}`, "layout");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -436,7 +437,7 @@ export async function removeExclusion(eventId: string, giverId: string, receiver
     revalidatePath(`/eventos/${eventId}`, "layout");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -477,7 +478,7 @@ export async function runDraw(eventId: string): Promise<ActionResult> {
     after(() => notifyDrawDone({ ...event, drawnAt: new Date() }, actor));
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -507,7 +508,7 @@ export async function openPicking(eventId: string): Promise<ActionResult> {
     after(() => notifyCardsReleased(event, actor));
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -549,7 +550,7 @@ export async function pickCard(eventId: string, participantId: string): Promise<
     revalidatePath("/");
     return result;
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -566,7 +567,7 @@ export async function resetDraw(eventId: string): Promise<ActionResult> {
     revalidatePath("/");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -588,7 +589,7 @@ export async function setGiftBought(eventId: string, participantId: string, boug
     revalidatePath(`/eventos/${eventId}`, "layout");
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -632,7 +633,7 @@ export async function startLiveReveal(
     });
     return { ok: true, steps };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return { ok: false, error: publicMessage(e) };
   }
 }
 
@@ -645,8 +646,8 @@ async function threadContext(eventId: string, participantId: string) {
   const u = await user();
   const loaded = await loadEventForUser(eventId, u.id);
   const me = loaded?.mine.find((p) => p.id === participantId);
-  if (!loaded || !me) throw new Error("Sem acesso");
-  if (!isRevealed(loaded.event)) throw new Error("Os recados abrem quando o sorteio for revelado.");
+  if (!loaded || !me) throw new UserError("Sem acesso");
+  if (!isRevealed(loaded.event)) throw new UserError("Os recados abrem quando o sorteio for revelado.");
   return { event: loaded.event, me, u };
 }
 
@@ -714,6 +715,21 @@ export async function sendMessage(
     const { event, u } = await threadContext(eventId, participantId);
     const text = clean(body, 500);
     if (!text) return fail("Escreva uma mensagem");
+    const thread = to === "receiver" ? participantId : await giverOf(eventId, participantId);
+    if (thread) {
+      // anti-spam: at most 10 recados per minute from one side of a thread (each one also sends a push)
+      const [{ n }] = await db
+        .select({ n: count() })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.giverId, thread),
+            eq(messages.fromGiver, to === "receiver"),
+            gt(messages.createdAt, new Date(Date.now() - 60_000)),
+          ),
+        );
+      if (n >= 10) return fail("Calma! Espere um pouquinho antes de mandar mais recados.");
+    }
     let recipient: string;
     if (to === "receiver") {
       const receiver = await receiverOf(eventId, participantId);
@@ -729,7 +745,7 @@ export async function sendMessage(
     after(() => notifyNewMessage(event, recipient, u.id));
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -750,7 +766,15 @@ export async function savePushSubscription(sub: PushSubscriptionInput): Promise<
     } catch {
       return fail("Inscrição inválida");
     }
-    if (url.protocol !== "https:" || endpoint.length > 1000 || !p256dh || p256dh.length > 200 || !auth || auth.length > 100)
+    // only the browsers' push services: the server POSTs to this URL, so it must not be an arbitrary host
+    const host = url.hostname;
+    const pushHost =
+      host === "fcm.googleapis.com" ||
+      host === "updates.push.services.mozilla.com" ||
+      host === "web.push.apple.com" ||
+      host.endsWith(".push.apple.com") ||
+      host.endsWith(".notify.windows.com");
+    if (url.protocol !== "https:" || url.port || !pushHost || endpoint.length > 1000 || !p256dh || p256dh.length > 200 || !auth || auth.length > 100)
       return fail("Inscrição inválida");
     await db
       .insert(pushSubscriptions)
@@ -758,7 +782,7 @@ export async function savePushSubscription(sub: PushSubscriptionInput): Promise<
       .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: u.id, p256dh, auth } });
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
 
@@ -771,6 +795,6 @@ export async function deletePushSubscription(endpoint: string): Promise<ActionRe
       .where(and(eq(pushSubscriptions.endpoint, String(endpoint)), eq(pushSubscriptions.userId, u.id)));
     return { ok: true };
   } catch (e) {
-    return fail((e as Error).message);
+    return fail(publicMessage(e));
   }
 }
