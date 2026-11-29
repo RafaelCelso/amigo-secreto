@@ -45,13 +45,26 @@ export async function uploadDataUrl(dataUrl: string, folder: ImageFolder = "avat
   if (!m) throw new Error("Imagem inválida");
   const [, type, b64] = m;
   const key = `${folder}/${crypto.randomUUID()}.${EXT[type]}`;
+  const body = Buffer.from(b64, "base64");
   const { client, base } = r2();
-  const res = await client.fetch(objectUrl(base, key), {
+  // Sign only, then send the bytes ourselves: passing aws4fetch's signed Request to fetch can turn
+  // the body into a stream with no Content-Length (chunked upload), which R2 rejects with 411.
+  const signed = await client.sign(objectUrl(base, key), {
     method: "PUT",
-    body: Buffer.from(b64, "base64"),
-    headers: { "Content-Type": type, "Cache-Control": "private, max-age=31536000, immutable" },
+    body,
+    headers: {
+      "Content-Type": type,
+      "Content-Length": String(body.length),
+      "Cache-Control": "private, max-age=31536000, immutable",
+    },
   });
-  if (!res.ok) throw new Error(`Falha ao enviar a imagem (${res.status})`);
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    res = await fetch(signed.url, { method: "PUT", headers: signed.headers, body, cache: "no-store" });
+    if (res.ok || (res.status < 500 && res.status !== 429)) break;
+    await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+  }
+  if (!res?.ok) throw new Error(`Falha ao enviar a imagem (${res?.status ?? "sem resposta"})`);
   return IMAGE_PREFIX + key;
 }
 
