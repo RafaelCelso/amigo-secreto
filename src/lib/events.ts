@@ -42,7 +42,7 @@ export const cardColumns = {
   wishItems: participants.wishItems,
 };
 
-export type EventStatus = "draft" | "picking" | "drawn" | "revealed";
+export type EventStatus = "draft" | "picking" | "drawn" | "finished" | "revealed";
 
 type RevealFields = Pick<Event, "drawnAt" | "revealMode" | "revealAt">;
 
@@ -62,9 +62,11 @@ export function isLocked(event: Pick<Event, "drawnAt" | "pickOpenedAt">) {
   return !!(event.drawnAt || event.pickOpenedAt);
 }
 
-export function eventStatus(event: RevealFields & Pick<Event, "pickOpenedAt">): EventStatus {
+/** Badge status. "revealed" only after the organizer started the live reveal; before that a done draw is "finished". */
+export function eventStatus(event: RevealFields & Pick<Event, "pickOpenedAt" | "liveRevealStartedAt">): EventStatus {
   if (!event.drawnAt) return event.pickOpenedAt ? "picking" : "draft";
-  return isRevealed(event) ? "revealed" : "drawn";
+  if (event.liveRevealStartedAt) return "revealed";
+  return isRevealed(event) ? "finished" : "drawn";
 }
 
 export function controls(p: Pick<Participant, "userId" | "guardianUserId">, userId: string) {

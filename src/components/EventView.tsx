@@ -7,6 +7,7 @@ import { getUnread, setGiftBought } from "@/app/actions";
 import { sounds } from "@/lib/sound";
 import type { CardData, Unread } from "@/lib/events";
 import { Badge } from "./Badge";
+import { CheckIcon } from "./CheckIcon";
 import { BubbleTabs, TabPanel, type TabItem } from "./BubbleTabs";
 import { CardEditor } from "./CardEditor";
 import { CardFlip } from "./CardFlip";
@@ -112,7 +113,7 @@ export function EventView({
         (revealed ? (
           <Chat eventId={eventId} participantId={me.id} onUnread={onUnread} />
         ) : (
-          <p className="panel text-center text-lg">💌 Os recados anônimos abrem quando o sorteio for revelado.</p>
+          <p className="panel text-center text-lg">💌 Os recados anônimos abrem quando o sorteio for finalizado.</p>
         ))}
       </TabPanel>
     </div>
@@ -187,7 +188,7 @@ function SecretFriend({
           <CardBack label={label} />
         </Floating>
         {phase.kind === "hidden" && (
-          <p className="text-center font-bold text-white">✅ Carta escolhida! Ela será revelada na data marcada.</p>
+          <p className="text-center font-bold text-white"><CheckIcon /> Carta escolhida! Ela será revelada na data marcada.</p>
         )}
         {phase.kind === "hidden" && revealAt && <Countdown to={revealAt} label={revealAtLabel} />}
         {phase.kind === "waiting" && (
@@ -244,7 +245,7 @@ function GiftBought({ eventId, participantId, initial }: { eventId: string; part
         }}
         className={`w-full max-w-[330px] !min-h-14 ${bought ? "btn-ghost !border-green-400 !text-white" : "btn-accent !text-white [-webkit-text-stroke:2.5px_#000] [paint-order:stroke_fill] [text-shadow:0_2px_0_#000]"}`}
       >
-        {bought ? "✅ Presente comprado! (toque para desfazer)" : "🛍️ Já comprei o presente"}
+        {bought ? <><CheckIcon /> Presente comprado! (toque para desfazer)</> : "🛍️ Já comprei o presente"}
       </button>
     </div>
   );

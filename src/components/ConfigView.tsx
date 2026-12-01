@@ -1,6 +1,7 @@
 "use client";
 
 import { Spinner } from "./Spinner";
+import { CheckIcon } from "./CheckIcon";
 import { loading } from "@/lib/loading";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -155,7 +156,7 @@ export function ConfigView({
       {/* Draw */}
       <Panel show={tab === "sorteio"}>
       <Section
-        title={event.drawn ? "Sorteio realizado ✅" : event.picking ? "Escolha das cartas 🃏" : "Sorteio"}
+        title={event.drawn ? <>Sorteio realizado <CheckIcon /></> : event.picking ? "Escolha das cartas 🃏" : "Sorteio"}
       >
         {locked ? (
           <>
@@ -202,7 +203,7 @@ export function ConfigView({
             {problem ? (
               <p className="rounded-xl bg-yellow/40 p-3 font-bold">⚠️ {problem}</p>
             ) : (
-              <p className="rounded-xl bg-green-50 p-3 font-bold text-green-800">✓ Tudo certo, o sorteio é possível.</p>
+              <p className="rounded-xl bg-green-50 p-3 font-bold text-green-800"><CheckIcon /> Tudo certo, o sorteio é possível.</p>
             )}
             <button
               type="button"
@@ -237,7 +238,7 @@ export function ConfigView({
                   </span>
                   <span className="text-sm text-ink-soft">
                     {p.linked
-                      ? "✓ Entrou no app"
+                      ? <><CheckIcon /> Entrou no app</>
                       : p.guardianUserId
                         ? `👤 Dependente · gerenciado por ${guardianName(p.guardianUserId)}`
                         : "⏳ Ainda não entrou com o código"}
@@ -547,7 +548,7 @@ function Panel({ show, children }: { show: boolean; children: ReactNode }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <section className="panel flex flex-col gap-3">
       <h2 className="game-text text-2xl">{title}</h2>
@@ -592,7 +593,7 @@ function InviteCard({ code, name }: { code: string; name: string }) {
             setTimeout(() => setCopied(false), 2000);
           }}
         >
-          <span aria-hidden>{copied ? "✅" : "📋"}</span>
+          <span aria-hidden>{copied ? <CheckIcon /> : "📋"}</span>
           <span>{copied ? "Copiado!" : "Copiar link"}</span>
         </button>
         <button
