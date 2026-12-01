@@ -1,3 +1,4 @@
+import { CheckIcon } from "./CheckIcon";
 import { initials, paletteFor } from "./GameCard";
 
 export type ParticipantSummary = {
@@ -7,6 +8,8 @@ export type ParticipantSummary = {
   avatar: string | null;
   isMe: boolean;
   isDependent: boolean;
+  /** "cada um tira" mode: already picked a card (says nothing about which one) */
+  picked: boolean;
 };
 
 /** Collapsible "who's in" list for everyone in the event (names only: never who drew whom). */
@@ -42,6 +45,11 @@ export function ParticipantList({ people }: { people: ParticipantSummary[] }) {
                   {p.nickname}
                   {p.nickname && p.isDependent && " · "}
                   {p.isDependent && "sem celular"}
+                </span>
+              )}
+              {p.picked && (
+                <span className="mt-0.5 flex items-center gap-1 text-sm font-bold text-green-700">
+                  <CheckIcon /> Já tirou
                 </span>
               )}
             </span>

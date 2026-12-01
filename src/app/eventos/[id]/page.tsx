@@ -1,9 +1,8 @@
-import { asc, count, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { CheckIcon } from "@/components/CheckIcon";
-import { ClockIcon } from "@/components/ClockIcon";
 import { EventView, type FriendPhase } from "@/components/EventView";
 import { ParticipantList } from "@/components/ParticipantList";
 import { StatusChip } from "@/components/StatusChip";
@@ -78,13 +77,16 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
     .where(eq(participants.eventId, event.id))
     .orderBy(asc(participants.createdAt));
 
-  // "cada um tira a sua carta": everyone sees how many already picked — never who
-  const pickedCount =
+  // "cada um tira a sua carta": the list marks who already picked (never what they got)
+  const pickedIds =
     byParticipants && event.pickOpenedAt
-      ? (await db.select({ n: count() }).from(assignments).where(eq(assignments.eventId, event.id)))[0].n
+      ? new Set(
+          (await db.select({ giverId: assignments.giverId }).from(assignments).where(eq(assignments.eventId, event.id))).map(
+            (a) => a.giverId,
+          ),
+        )
       : null;
-
-  const allPicked = pickedCount !== null && pickedCount >= everyone.length;
+  const allPicked = pickedIds !== null && pickedIds.size >= everyone.length;
 
   const status = eventStatus(event);
   return (
@@ -124,8 +126,6 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
         </nav>
       )}
 
-      {pickedCount !== null && !allPicked && <PickProgress picked={pickedCount} total={everyone.length} />}
-
       <ParticipantList
         people={everyone.map((x) => ({
           id: x.id,
@@ -134,6 +134,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
           avatar: x.avatar,
           isMe: x.userId === user.id,
           isDependent: !x.userId,
+          picked: pickedIds?.has(x.id) ?? false,
         }))}
       />
 
@@ -176,32 +177,3 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
   );
 }
 
-/** Anonymous progress of the card picking: counts only, no names. */
-function PickProgress({ picked, total }: { picked: number; total: number }) {
-  return (
-    <section aria-label="Andamento do sorteio" className="panel flex flex-col gap-2 !p-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="game-text flex items-center gap-2 text-xl">
-          <ClockIcon /> Andamento do sorteio
-        </h2>
-        <span className="font-bold text-ink-soft">
-          {picked}/{total}
-        </span>
-      </div>
-      <div
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={picked}
-        aria-label="Pessoas que já tiraram"
-        className="h-3 overflow-hidden rounded-full bg-surface-2"
-      >
-        <div
-          className="h-full rounded-full bg-ok transition-[width]"
-          style={{ width: `${(picked / Math.max(1, total)) * 100}%` }}
-        />
-      </div>
-      <p className="text-sm text-ink-soft">Ninguém vê quem já tirou — só a contagem.</p>
-    </section>
-  );
-}
