@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { CheckIcon } from "@/components/CheckIcon";
 import { EventView, type FriendPhase } from "@/components/EventView";
 import { ParticipantList } from "@/components/ParticipantList";
@@ -91,6 +92,8 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
   const status = eventStatus(event);
   return (
     <AppShell back="/" title={event.name} userName={user.name}>
+      {/* while cards are being picked the "Já tirou" marks change for everyone: keep the page current */}
+      {pickedIds && !allPicked && <AutoRefresh />}
       <section className="flex flex-wrap items-center gap-2 text-on-bg-soft">
         <StatusChip status={status} />
         {allPicked && <span className="chip inline-flex items-center gap-1.5 bg-white/10 text-white"><CheckIcon /> Todos tiraram</span>}
