@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { assignments, events, exclusions, messages, participants, pushSubscriptions } from "@/db/schema";
+import { assignments, deletedInvites, events, exclusions, messages, participants, pushSubscriptions } from "@/db/schema";
 import { getUser, type SessionUser } from "@/lib/auth/server";
 import { copyCard, lastCardOf } from "@/lib/cards";
 import { decryptId, encryptId, newInviteCode } from "@/lib/crypto";
@@ -82,7 +82,12 @@ export async function createEvent(formData: FormData) {
   let inviteCode = newInviteCode();
   for (let i = 0; i < 5; i++) {
     const [exists] = await db.select({ id: events.id }).from(events).where(eq(events.inviteCode, inviteCode));
-    if (!exists) break;
+    // codes of deleted events stay retired, so an old invite never lands in someone else's event
+    const [retired] = await db
+      .select({ code: deletedInvites.code })
+      .from(deletedInvites)
+      .where(eq(deletedInvites.code, inviteCode));
+    if (!exists && !retired) break;
     inviteCode = newInviteCode();
   }
   const [event] = await db
@@ -147,9 +152,21 @@ export async function updateEventSettings(eventId: string, formData: FormData): 
   }
 }
 
+/**
+ * Deletes the event for everyone: participants, cards, draw, rules and messages go with it (cascade),
+ * and its invite code is retired so joining by it says the event was deleted.
+ */
 export async function deleteEvent(eventId: string) {
-  await mainOwnerEvent(eventId);
-  await db.delete(events).where(eq(events.id, eventId));
+  const { event } = await mainOwnerEvent(eventId);
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(deletedInvites)
+      .values({ code: event.inviteCode, eventName: event.name })
+      .onConflictDoNothing();
+    await tx.delete(participants).where(eq(participants.eventId, eventId));
+    await tx.delete(events).where(eq(events.id, eventId));
+  });
+  revalidatePath("/");
   redirect("/");
 }
 

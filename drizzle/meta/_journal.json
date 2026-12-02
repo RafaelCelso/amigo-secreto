@@ -64,6 +64,13 @@
       "when": 1796177127293,
       "tag": "0008_ancient_komodo",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796177833056,
+      "tag": "0009_lethal_cerebro",
+      "breakpoints": true
     }
   ]
 }

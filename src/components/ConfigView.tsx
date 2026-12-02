@@ -452,7 +452,10 @@ export function ConfigView({
           {confirm === "delete" && (
             <>
               <h2 className="game-text text-2xl">Excluir “{event.name}”?</h2>
-              <p>Participantes, cartas, sorteio e recados deste evento serão apagados para sempre.</p>
+              <p>
+                Todos os participantes serão removidos e as cartas, o sorteio e os recados serão apagados para sempre. O
+                código <b>{event.inviteCode}</b> deixa de funcionar.
+              </p>
             </>
           )}
           <div className="mt-2 grid grid-cols-2 gap-3">

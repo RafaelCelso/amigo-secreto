@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { db } from "@/db";
-import { events } from "@/db/schema";
+import { deletedInvites, events } from "@/db/schema";
 import { requireUser } from "@/lib/auth/server";
 import { addUserAsParticipant } from "@/lib/cards";
 import { isLocked, loadEventForUser } from "@/lib/events";
@@ -17,6 +17,17 @@ export default async function JoinPage({ params }: PageProps<"/entrar/[code]">) 
   const [event] = await db.select().from(events).where(eq(events.inviteCode, code));
 
   if (!event) {
+    const [deleted] = await db.select().from(deletedInvites).where(eq(deletedInvites.code, code));
+    if (deleted) {
+      return (
+        <AppShell back="/" title="Evento excluído" userName={user.name}>
+          <div className="panel text-center">
+            <p className="text-xl font-bold">O sorteio “{deleted.eventName}” foi excluído pelo organizador.</p>
+            <p className="mt-2 text-ink-soft">Este código não vale mais. Se houver um novo sorteio, peça o novo código a quem organiza.</p>
+          </div>
+        </AppShell>
+      );
+    }
     return (
       <AppShell back="/" title="Código inválido" userName={user.name}>
         <div className="panel text-center">

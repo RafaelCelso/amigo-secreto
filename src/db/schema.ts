@@ -153,5 +153,12 @@ export const pushSubscriptions = pgTable(
   (t) => [index("push_subscriptions_user_idx").on(t.userId)],
 );
 
+// Invite codes of deleted events: never handed out again, and the join page can say the event was deleted.
+export const deletedInvites = pgTable("deleted_invites", {
+  code: text("code").primaryKey(),
+  eventName: text("event_name").notNull(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type Event = typeof events.$inferSelect;
 export type Participant = typeof participants.$inferSelect;
