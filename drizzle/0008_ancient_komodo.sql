@@ -1,0 +1,1 @@
+ALTER TABLE "participants" ADD COLUMN "card_seen_at" timestamp with time zone;

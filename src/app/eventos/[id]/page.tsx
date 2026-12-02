@@ -73,6 +73,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
       nickname: participants.nickname,
       avatar: participants.avatar,
       userId: participants.userId,
+      cardSeenAt: participants.cardSeenAt,
     })
     .from(participants)
     .where(eq(participants.eventId, event.id))
@@ -88,12 +89,17 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
         )
       : null;
   const allPicked = pickedIds !== null && pickedIds.size >= everyone.length;
+  // organizer draws everyone at once: instead, mark who already flipped their card
+  const seenMode = !byParticipants && revealed;
+  const markOf = (x: { id: string; cardSeenAt: Date | null }) =>
+    pickedIds ? (pickedIds.has(x.id) ? "Já tirou" : null) : seenMode && x.cardSeenAt ? "Já viu a carta" : null;
+  const allMarked = everyone.every((x) => markOf(x));
 
   const status = eventStatus(event);
   return (
     <AppShell back="/" title={event.name} userName={user.name}>
-      {/* while cards are being picked the "Já tirou" marks change for everyone: keep the page current */}
-      {pickedIds && !allPicked && <AutoRefresh />}
+      {/* while the "Já tirou" / "Já viu a carta" marks are still changing for everyone, keep the page current */}
+      {(pickedIds || seenMode) && !allMarked && <AutoRefresh />}
       <section className="flex flex-wrap items-center gap-2 text-on-bg-soft">
         <StatusChip status={status} />
         {allPicked && <span className="chip inline-flex items-center gap-1.5 bg-white/10 text-white"><CheckIcon /> Todos tiraram</span>}
@@ -137,7 +143,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
           avatar: x.avatar,
           isMe: x.userId === user.id,
           isDependent: !x.userId,
-          picked: pickedIds?.has(x.id) ?? false,
+          mark: markOf(x),
         }))}
       />
 
@@ -174,6 +180,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
           revealAtLabel={event.revealAt ? formatDateTime(event.revealAt) : null}
           receiver={receiver}
           giftBought={!!current.giftBoughtAt}
+          cardSeen={!!current.cardSeenAt}
         />
       )}
     </AppShell>

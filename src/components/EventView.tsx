@@ -3,7 +3,7 @@
 import { loading } from "@/lib/loading";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getUnread, setGiftBought } from "@/app/actions";
+import { getUnread, markCardSeen, setGiftBought } from "@/app/actions";
 import { sounds } from "@/lib/sound";
 import type { CardData, Unread } from "@/lib/events";
 import { Badge } from "./Badge";
@@ -43,6 +43,7 @@ export function EventView({
   revealAtLabel,
   receiver,
   giftBought,
+  cardSeen,
   unread: initialUnread,
 }: {
   unread: Unread;
@@ -55,6 +56,8 @@ export function EventView({
   revealAtLabel: string | null;
   receiver: CardData | null;
   giftBought: boolean;
+  /** already flipped the secret friend card at least once */
+  cardSeen: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("amigo");
   const [unread, setUnread] = useState(initialUnread);
@@ -106,6 +109,7 @@ export function EventView({
           revealAtLabel={revealAtLabel}
           receiver={receiver}
           giftBought={giftBought}
+          cardSeen={cardSeen}
         />
       )}
       {tab === "carta" && <CardEditor card={me} />}
@@ -129,6 +133,7 @@ function SecretFriend({
   revealAtLabel,
   receiver,
   giftBought,
+  cardSeen,
 }: {
   eventId: string;
   participantId: string;
@@ -138,8 +143,16 @@ function SecretFriend({
   revealAtLabel: string | null;
   receiver: CardData | null;
   giftBought: boolean;
+  cardSeen: boolean;
 }) {
   const [flipped, setFlipped] = useState(false);
+  // first flip: let the event know this person already saw their card (never which card)
+  const seenSent = useRef(cardSeen);
+  useEffect(() => {
+    if (!flipped || seenSent.current) return;
+    seenSent.current = true;
+    void markCardSeen(eventId, participantId).catch(() => {});
+  }, [flipped, eventId, participantId]);
   const [burst, setBurst] = useState(0); // bumps on every reveal to replay the spin/confetti
   const [justPicked, setJustPicked] = useState(false);
   const toggle = () => {

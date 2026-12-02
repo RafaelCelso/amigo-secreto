@@ -57,6 +57,13 @@
       "when": 1795921602210,
       "tag": "0007_amusing_silvermane",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796177127293,
+      "tag": "0008_ancient_komodo",
+      "breakpoints": true
     }
   ]
 }

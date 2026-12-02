@@ -74,6 +74,8 @@ export const participants = pgTable(
     readFromGiverAt: timestamp("read_from_giver_at", { withTimezone: true }),
     // the giver marked the gift for the person they drew as bought
     giftBoughtAt: timestamp("gift_bought_at", { withTimezone: true }),
+    /** first time this person flipped their secret friend card (shown to the event as "Já viu a carta") */
+    cardSeenAt: timestamp("card_seen_at", { withTimezone: true }),
     // co-organizer: a linked participant the organizer invited to help (same powers, except deleting the event
     // and choosing co-organizers)
     coOrganizer: boolean("co_organizer").notNull().default(false),

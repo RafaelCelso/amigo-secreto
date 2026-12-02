@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, count, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -587,6 +587,25 @@ export async function setGiftBought(eventId: string, participantId: string, boug
       .set({ giftBoughtAt: bought ? new Date() : null })
       .where(eq(participants.id, me.id));
     revalidatePath(`/eventos/${eventId}`, "layout");
+    return { ok: true };
+  } catch (e) {
+    return fail(publicMessage(e));
+  }
+}
+
+/** Records the first time someone flipped their secret friend card (the event list shows "Já viu a carta"). */
+export async function markCardSeen(eventId: string, participantId: string): Promise<ActionResult> {
+  try {
+    const u = await user();
+    const loaded = await loadEventForUser(eventId, u.id);
+    const me = loaded?.mine.find((p) => p.id === participantId);
+    if (!loaded || !me) return fail("Sem acesso");
+    if (me.cardSeenAt) return { ok: true };
+    if (!isRevealed(loaded.event) || !(await receiverOf(eventId, me.id))) return fail("Você ainda não sabe quem tirou.");
+    await db
+      .update(participants)
+      .set({ cardSeenAt: new Date() })
+      .where(and(eq(participants.id, me.id), isNull(participants.cardSeenAt)));
     return { ok: true };
   } catch (e) {
     return fail(publicMessage(e));

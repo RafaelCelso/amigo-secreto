@@ -8,8 +8,8 @@ export type ParticipantSummary = {
   avatar: string | null;
   isMe: boolean;
   isDependent: boolean;
-  /** "cada um tira" mode: already picked a card (says nothing about which one) */
-  picked: boolean;
+  /** "Já tirou" (picked a card) or "Já viu a carta" (flipped it) — never which card */
+  mark: string | null;
 };
 
 /** Collapsible "who's in" list for everyone in the event (names only: never who drew whom). */
@@ -47,9 +47,9 @@ export function ParticipantList({ people }: { people: ParticipantSummary[] }) {
                   {p.isDependent && "sem celular"}
                 </span>
               )}
-              {p.picked && (
+              {p.mark && (
                 <span className="mt-0.5 flex items-center gap-1 text-sm font-bold text-green-700">
-                  <CheckIcon /> Já tirou
+                  <CheckIcon /> {p.mark}
                 </span>
               )}
             </span>
