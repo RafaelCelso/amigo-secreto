@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth/server";
 export default auth.middleware({
   loginUrl: "/auth/sign-in",
   // /entrar/* checks the session itself so the invite code survives the trip through sign-in.
-  publicRoutes: ["/", "/auth/sign-in", "/auth/sign-up", "/entrar"],
+  publicRoutes: ["/", "/auth/sign-in", "/auth/sign-up", "/auth/esqueci-senha", "/entrar"],
 });
 
 export const config = {

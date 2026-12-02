@@ -98,6 +98,11 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
         </div>
         {mode === "sign-up" && <span className="text-sm text-ink-soft">Mínimo de 8 caracteres.</span>}
       </label>
+      {mode === "sign-in" && (
+        <Link href="/auth/esqueci-senha" className="-mt-2 self-end text-sm font-bold text-accent-ink underline">
+          Esqueci a senha
+        </Link>
+      )}
       <button type="submit" disabled={busy} className="btn-primary w-full" {...loading(busy)}>
         {busy ? "Aguarde…" : mode === "sign-in" ? "Entrar" : "Criar minha conta"}
       </button>
